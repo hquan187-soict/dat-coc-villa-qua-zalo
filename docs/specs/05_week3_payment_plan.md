@@ -9,7 +9,7 @@
 |---|---|---|---|
 | 1 | `vietqr_emvco_tlv_parser.go` L39-49 | `strconv.Atoi` nhận `"-1"`/`"+5"`; `"00-1AB"` -> `data[4:3]` **panic** (suy từ code, test đỏ phải chứng minh) | QR độc -> sập request |
 | 2 | `vietqr_emvco_tlv_parser.go` L72-78 | `VerifyCRC16` không kiểm 8 ký tự cuối = `6304`; so hex phân biệt hoa/thường | nhận QR sai cấu trúc / từ chối CRC thường |
-| 3 | `sepay_payos_webhook_verifier.go` L146-153 | HMAC chỉ ký `RawBody`; `Timestamp` KHÔNG nằm trong phần được ký | replay body cũ + timestamp mới vẫn qua 5' |
+| 3 | `sepay_payos_webhook_verifier.go` L39-60 | HMAC chỉ ký `RawBody`; `Timestamp` KHÔNG nằm trong phần được ký | replay body cũ + timestamp mới vẫn qua 5' |
 | 4 | `infra/migrations/001` `hold_locks` | thiếu `host_id`, `payment_ref`, `required_amount` | webhook không có tenant -> không set RLS được (properties FORCE RLS) |
 
 Không sửa test cũ (`webhook_idempotency_test.go`) để ép xanh. Nếu đổi chữ ký hàm cũ làm vỡ test cũ -> hỏi user.

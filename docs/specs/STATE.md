@@ -9,8 +9,8 @@
 ## Đang làm gì
 - **Phase:** Tuần 1 — Khóa lõi **XONG** ([04_roadmap](04_roadmap_6weeks.md)). Toàn backend: `golangci-lint` 0 issues + `go test -race ./...` xanh.
 - **Phase:** Tuần 2 — Bảo mật dữ liệu **XONG**. Backend lint 0 + `go test -race` xanh (RLS test chạy PG thật); frontend `tsc` 0 + vitest xanh.
-- **DOING:** (chưa bắt đầu) Tuần 3 — Thanh toán VietQR phi lưu ký.
-- **NEXT:** Tuần 3 TASK 1/3 — VietQR builder + làm cứng TLV parser/CRC. Plan đã duyệt: [05_week3_payment_plan.md](05_week3_payment_plan.md). Nợ T2: auth middleware gắn `tenant.WithHostID`; build WASM QR decoder thật.
+- **DOING:** Tuần 3 — Thanh toán VietQR phi lưu ký. TASK 1/3 **XONG** (lint 0 + `go test -race` xanh, 0 SKIP).
+- **NEXT:** Tuần 3 TASK 2/3 — xác minh docs PayOS (ghi URL vào 05 §1) -> migration 004 + verifier + deposit webhook end-to-end. Plan đã duyệt: [05_week3_payment_plan.md](05_week3_payment_plan.md). Nợ T2: auth middleware gắn `tenant.WithHostID`; build WASM QR decoder thật.
 
 ## Checklist (cập nhật cuối mỗi task)
 ### Tuần 1 — Khóa lõi
@@ -23,7 +23,7 @@
 - [x] AES-256-GCM + HMAC blind index CCCD (`cccdvault` + `guest.FindBookingIDsByIDHMAC` + migration 003)
 - [x] nối WASM decode (no image) + verify fill(0) finally (`checkin` API + `checkin_scan_pipeline.ts`; WASM decoder tiêm qua `PixelDecoder`)
 ### Tuần 3-6
-- [ ] T3: VietQR builder + parser/CRC cứng + FuzzParseTLV
+- [x] T3: VietQR builder + parser/CRC cứng + FuzzParseTLV (`payment.BuildVietQR`, `ExtractNestedTag`)
 - [ ] T3: webhook PayOS ký số (timestamp trong phần ký) end-to-end + migration 004
 - [ ] T3: cọc thiếu -> remainder QR + `POST /api/holds/{id}/payment-qr`
 - [ ] Tuần 4-6 (xem 04_roadmap)
@@ -49,6 +49,10 @@
 - 2026-10-26: Lỗi CCCD = mã cố định (`CccdValidationError.code`), message không chèn chữ số. Thêm kiểm năm sinh index 3..5 vs DOB.
 - 2026-10-26: Frontend toolchain: TypeScript 7 (strict + `noUncheckedIndexedAccess`), vitest 5, zod 4.
 - 2026-10-26: Tuần 3 chốt: provider chính PayOS (xác minh docs trước Task 2); ref `VS`+8 Crockford base32; tiền về sau 18' -> cờ `LATE_PAYMENT`, trả thừa -> `OVERPAID` (không tự hoàn); fuzz seed chạy trong `go test`.
+
+- 2026-10-26: TLV tag + length phải đúng 2 chữ số ASCII (`twoDigits`, bỏ `strconv.Atoi` nhận `-1`/`+5`). `"00-1AB"` panic `[4:3]` đã chứng minh bằng test đỏ.
+- 2026-10-26: `VerifyCRC16` bắt buộc `6304` trước CRC, so hoa/thường như nhau; lỗi không echo CRC. Builder luôn xuất CRC HOA.
+- 2026-10-26: Đọc tag lồng (38/62) qua `ExtractNestedTag(ctx, fields, path...)` tái dùng `ParseTLV`. Builder chỉ nhận ASCII qua regex -> độ dài TLV = byte.
 
 ## Câu hỏi mở / chờ quyết
 - Prod: app kết nối bằng role nào? Phải NOSUPERUSER + NOBYPASSRLS (owner OK nhờ FORCE).
