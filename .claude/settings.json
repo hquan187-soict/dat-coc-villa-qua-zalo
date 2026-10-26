@@ -1,0 +1,44 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(go test *)",
+      "Bash(golangci-lint *)",
+      "Bash(pnpm tsc *)",
+      "Bash(pnpm test *)",
+      "Bash(git status*)",
+      "Bash(git diff*)",
+      "Bash(git log*)"
+    ],
+    "deny": [
+      "Read(./.env*)",
+      "Edit(./.env*)",
+      "Write(./.env*)",
+      "Bash(rm -rf *)",
+      "Bash(git push --force*)"
+    ]
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Edit|Write",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash -c 'FILE=$(jq -r \".tool_input.file_path // empty\"); if [[ \"$FILE\" == *\".env\"* ]]; then echo \"BLOCKED: Direct modification of .env files is forbidden by security guardrail.\" >&2; exit 2; fi'"
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash -c 'FILE=$(jq -r \".tool_input.file_path // empty\"); if [[ \"$FILE\" == *.go ]]; then gofumpt -w \"$FILE\" 2>/dev/null; cd backend && golangci-lint run --fast \"$(dirname \"${FILE#backend/}\")/...\" >&2; elif [[ \"$FILE\" == *.ts || \"$FILE\" == *.tsx ]]; then cd frontend && pnpm tsc --noEmit >&2; fi'"
+          }
+        ]
+      }
+    ]
+  }
+}
