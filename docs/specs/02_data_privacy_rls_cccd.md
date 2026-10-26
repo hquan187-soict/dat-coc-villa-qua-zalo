@@ -6,22 +6,19 @@
 
 [Migration](../../infra/migrations/001_init_bitmask_rls.sql#L30) dùng `current_setting('app.current_host_id')`. **Cạm bẫy pgx pool:** pool tái dùng connection -> `SET` thường rò `host_id` sang request/tenant sau.
 
-**Bắt buộc:** `SET LOCAL` *bên trong* transaction; reset khi release connection.
+**Bắt buộc:** tenant set *bên trong* transaction bằng `set_config(..., true)` (= `SET LOCAL`, chết theo tx). Đã code: [`tenant.WithHostTx`](../../backend/internal/tenant/host_scoped_tx.go).
 
 ```go
-tx, err := pool.Begin(ctx)
-if err != nil { return fmt.Errorf("begin tx: %w", err) }
-defer tx.Rollback(ctx)
-// SET LOCAL chỉ sống trong tx này -> không rò qua pool
-if _, err = tx.Exec(ctx, "SET LOCAL app.current_host_id = $1", hostID); err != nil {
-    return fmt.Errorf("set tenant: %w", err)
-}
-// ... mọi query trong tx đã được RLS lọc theo host_id
-return tx.Commit(ctx)
+// SET LOCAL không bind $1 được -> dùng set_config(..., is_local=true)
+err := tenant.WithHostTx(ctx, pool, hostID, func(ctx context.Context, tx pgx.Tx) error {
+    // ... mọi query trong tx đã được RLS lọc theo host_id
+    return nil
+}) // lỗi/panic -> Rollback; ok -> Commit
 ```
 
+- [Migration 002](../../infra/migrations/002_rls_force_tenant.sql) `FORCE ROW LEVEL SECURITY`: owner cũng bị lọc. App role phải NOSUPERUSER + NOBYPASSRLS.
 - **Không** dùng pool.Exec cho query nghiệp vụ mà không set tenant trước.
-- Thêm test: host A **không** đọc được booking host B (RLS enforced, không phải filter ở app).
+- Test (Postgres thật, `TEST_DATABASE_URL`): host A **không** đọc/ghi được booking host B; không rò host qua pool; owner vẫn bị lọc.
 
 ## 2. CCCD Vault — zero-image (NĐ 356/2025 & 330/2026)
 

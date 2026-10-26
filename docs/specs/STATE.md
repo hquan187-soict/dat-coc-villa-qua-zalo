@@ -8,8 +8,8 @@
 
 ## Đang làm gì
 - **Phase:** Tuần 1 — Khóa lõi **XONG** ([04_roadmap](04_roadmap_6weeks.md)). Toàn backend: `golangci-lint` 0 issues + `go test -race ./...` xanh.
-- **DOING:** (chưa bắt đầu) Tuần 2 — Bảo mật dữ liệu.
-- **NEXT:** RLS `SET LOCAL app.current_host_id` + test isolation host A/B (booking đã có hook `set_config` sẵn).
+- **DOING:** Tuần 2 — Bảo mật dữ liệu. Task 1/3 (RLS) XONG.
+- **NEXT:** Task 2/3 — AES-256-GCM + HMAC blind index CCCD (trình plan, chờ OK).
 
 ## Checklist (cập nhật cuối mỗi task)
 ### Tuần 1 — Khóa lõi
@@ -18,7 +18,7 @@
 - [x] booking commit txn: SELECT FOR UPDATE + bitmask
 - [x] test `-race`: 2 CTV + 2 webhook trùng -> đúng 1 booking
 ### Tuần 2 — Bảo mật dữ liệu
-- [ ] RLS SET LOCAL + test isolation host A/B
+- [x] RLS SET LOCAL + test isolation host A/B (`tenant.WithHostTx` + migration 002 FORCE RLS)
 - [ ] AES-256-GCM + HMAC blind index CCCD
 - [ ] nối WASM decode (no image) + verify fill(0) finally
 ### Tuần 3-6
@@ -35,6 +35,11 @@
 - 2026-10-26: RLS host set qua `SELECT set_config('app.current_host_id',$1,true)` — `SET LOCAL` không bind param được.
 - 2026-10-26: Rollback trong defer chỉ khi `err != nil`; bỏ qua đúng `pgx.ErrTxClosed`, lỗi khác `errors.Join`. Không nuốt lỗi.
 
+- 2026-10-26: Mọi query nghiệp vụ đi qua `tenant.WithHostTx` (Begin -> set_config local -> fn(tx) -> Commit). Code nghiệp vụ chỉ nhận `pgx.Tx`, không nhận pool.
+- 2026-10-26: `ENABLE RLS` miễn trừ table owner -> thêm `002` `FORCE ROW LEVEL SECURITY`. App role phải NOSUPERUSER + NOBYPASSRLS.
+- 2026-10-26: Test RLS = Postgres thật qua `TEST_DATABASE_URL` (superuser cluster test riêng), không mock. Không có DSN -> `t.Skip`.
+
 ## Câu hỏi mở / chờ quyết
 - Chọn SePay hay PayOS làm provider chính? (ảnh hưởng format webhook)
+- Prod: app kết nối bằng role nào? Phải NOSUPERUSER + NOBYPASSRLS (owner OK nhờ FORCE).
 - Khóa coarse (cả villa/đêm) cho MVP hay fine (room_mask) ngay? -> hiện chọn fine.
