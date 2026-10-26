@@ -12,12 +12,14 @@ import (
 func TestCreateHold_Created(t *testing.T) {
 	hc := newHCHarness(t)
 	hc.expectProperty(true, 0b1111, 0b0100)
+	hc.expectPricing(true)
 	hc.expectAccount(true)
 	hc.expectInsert(9)
 	hc.mock.ExpectCommit()
 
 	code, resp := hc.do(t, 1, hcValidBody)
-	if code != http.StatusCreated || resp["holdId"] != float64(9) || resp["amount"] != float64(500000) {
+	if code != http.StatusCreated || resp["holdId"] != float64(9) || resp["amount"] != float64(500000) ||
+		resp["totalAmount"] != float64(5_000_000) {
 		t.Fatalf("got %d %v", code, resp)
 	}
 	ref, _ := resp["paymentRef"].(string)
@@ -44,6 +46,7 @@ func TestCreateHold_Created(t *testing.T) {
 func TestCreateHold_RetriesPaymentRefCollision(t *testing.T) {
 	hc := newHCHarness(t)
 	hc.expectProperty(true, 0b1111, 0)
+	hc.expectPricing(true)
 	hc.expectAccount(true)
 	hc.expectInsert(0)
 	hc.expectInsert(10)
@@ -74,8 +77,7 @@ func TestCreateHold_RejectsBeforeDB(t *testing.T) {
 		{"31 nights", 1, strings.Replace(hcValidBody, "2026-11-01", "2026-11-30", 1), http.StatusUnprocessableEntity, "invalid_dates"},
 		{"bad date", 1, strings.Replace(hcValidBody, "2026-10-30", "30/10/2026", 1), http.StatusUnprocessableEntity, "invalid_dates"},
 		{"blank guest", 1, strings.Replace(hcValidBody, "Guest A", "  ", 1), http.StatusUnprocessableEntity, "invalid_guest_name"},
-		{"zero deposit", 1, strings.Replace(hcValidBody, "500000", "0", 1), http.StatusUnprocessableEntity, "invalid_deposit"},
-		{"14-digit deposit", 1, strings.Replace(hcValidBody, "500000", "10000000000000", 1), http.StatusUnprocessableEntity, "invalid_deposit"},
+		{"ctv sets deposit", 1, strings.Replace(hcValidBody, `}`, `,"depositAmount":1000}`, 1), http.StatusBadRequest, "invalid_body"},
 		{"property 0", 1, strings.Replace(hcValidBody, `"propertyId":101`, `"propertyId":0`, 1), http.StatusUnprocessableEntity, "invalid_property_id"},
 	}
 	for _, c := range cases {
@@ -100,8 +102,13 @@ func TestCreateHold_RefusedBeforeRedis(t *testing.T) {
 		"other host's property": {func(hc *hcHarness) { hc.expectProperty(false, 0, 0) }, http.StatusNotFound, "property_not_found"},
 		"room already booked":   {func(hc *hcHarness) { hc.expectProperty(true, 0b1111, 0b0001) }, http.StatusConflict, "rooms_unavailable"},
 		"room not sellable":     {func(hc *hcHarness) { hc.expectProperty(true, 0b0001, 0) }, http.StatusConflict, "rooms_unavailable"},
+		"no pricing configured": {func(hc *hcHarness) {
+			hc.expectProperty(true, 0b1111, 0)
+			hc.expectPricing(false)
+		}, http.StatusConflict, "pricing_not_configured"},
 		"no verified account": {func(hc *hcHarness) {
 			hc.expectProperty(true, 0b1111, 0)
+			hc.expectPricing(true)
 			hc.expectAccount(false)
 		}, http.StatusConflict, "no_verified_bank_account"},
 	}
@@ -125,6 +132,7 @@ func TestCreateHold_RoomHeldByAnotherHold_409(t *testing.T) {
 		t.Fatalf("seed other hold: %v", err)
 	}
 	hc.expectProperty(true, 0b1111, 0)
+	hc.expectPricing(true)
 	hc.expectAccount(true)
 	hc.mock.ExpectRollback()
 	if code, resp := hc.do(t, 1, hcValidBody); code != http.StatusConflict || resp["error"] != "room_held" {
@@ -140,6 +148,7 @@ func TestCreateHold_RoomHeldByAnotherHold_409(t *testing.T) {
 func TestCreateHold_InsertError_ReleasesRedis(t *testing.T) {
 	hc := newHCHarness(t)
 	hc.expectProperty(true, 0b1111, 0)
+	hc.expectPricing(true)
 	hc.expectAccount(true)
 	hc.expectInsert(1).WillReturnError(errors.New("conn reset"))
 	hc.mock.ExpectRollback()

@@ -30,8 +30,10 @@ const (
 	itRef, itIdem      = "VS7K3M9QX2", "idem-it-1"
 
 	insertChannelSQL = `INSERT INTO payos_channels (token_sha256, host_id, checksum_key_enc) VALUES ($1, $2, $3)`
-	insertHoldSQL    = `INSERT INTO hold_locks (property_id, host_id, room_mask, check_in, check_out, soft_expires_at, hard_expires_at, idempotency_key, guest_name, payment_ref, required_amount)
-VALUES (11, 1, 2, '2026-10-30', '2026-11-01', NOW() + interval '15 minutes', NOW() + interval '18 minutes', $1, 'Guest IT', $2, 500000)`
+	insertHoldSQL    = `INSERT INTO hold_locks (property_id, host_id, room_mask, check_in, check_out, soft_expires_at, hard_expires_at, idempotency_key, guest_name, payment_ref, required_amount, total_amount)
+VALUES (11, 1, 2, '2026-10-30', '2026-11-01', NOW() + interval '15 minutes', NOW() + interval '18 minutes', $1, 'Guest IT', $2, 500000, 5000000)`
+	// Flat 2,000,000/room/night, 10% deposit: 1 room x 2 nights -> total 4,000,000, deposit 400,000.
+	insertPricingSQL     = `INSERT INTO property_pricing (property_id, host_id, weekday_rate, weekend_rate, deposit_percent) VALUES ($1, $2, 2000000, 2000000, 10)`
 	countHoldBookingsSQL = `SELECT count(*) FROM bookings WHERE property_id = 11 AND room_mask = 2`
 	selectHoldStateSQL   = `SELECT status, received_amount FROM hold_locks WHERE payment_ref = $1`
 )
@@ -67,6 +69,14 @@ func setupPaymentIT(t *testing.T) *itEnv {
 		return err
 	}); err != nil {
 		t.Fatalf("seed hold as host A: %v", err)
+	}
+	for host, property := range map[int64]int64{1: 11, 2: 22} {
+		if err := tenant.WithHostTx(ctx, pool, host, func(ctx context.Context, tx pgx.Tx) error {
+			_, err := tx.Exec(ctx, insertPricingSQL, property, host)
+			return err
+		}); err != nil {
+			t.Fatalf("seed pricing host %d: %v", host, err)
+		}
 	}
 
 	mr := miniredis.RunT(t)

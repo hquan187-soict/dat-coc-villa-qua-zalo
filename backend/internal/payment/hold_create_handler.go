@@ -74,6 +74,9 @@ func (h *HoldCreateHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case errors.Is(err, holdlock.ErrRoomConflict):
 		h.reject(w, r, p.PropertyID, http.StatusConflict, "room_held")
 		return
+	case errors.Is(err, ErrPricingNotConfigured):
+		h.reject(w, r, p.PropertyID, http.StatusConflict, "pricing_not_configured")
+		return
 	case errors.Is(err, ErrNoVerifiedBankAccount):
 		h.reject(w, r, p.PropertyID, http.StatusConflict, "no_verified_bank_account")
 		return

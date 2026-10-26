@@ -29,7 +29,7 @@ var clientKeyPattern = regexp.MustCompile(`^[A-Za-z0-9_-]{8,64}$`)
 const holdKeyLockSQL = `SELECT pg_advisory_xact_lock($1)`
 
 // RLS scopes the lookup to the current Host (UNIQUE (host_id, client_idempotency_key)).
-const selectHoldByClientKeySQL = `SELECT id, payment_ref, status, required_amount, received_amount, soft_expires_at, hard_expires_at, request_hash FROM hold_locks WHERE client_idempotency_key = $1`
+const selectHoldByClientKeySQL = `SELECT id, payment_ref, status, required_amount, received_amount, total_amount, soft_expires_at, hard_expires_at, request_hash FROM hold_locks WHERE client_idempotency_key = $1`
 
 func validClientKey(key string) bool { return clientKeyPattern.MatchString(key) }
 
@@ -39,12 +39,12 @@ func holdKeyLockID(hostID int64, key string) int64 {
 	return int64(binary.BigEndian.Uint64(sum[:8]))
 }
 
-// holdRequestHash fingerprints the normalized payload: rooms as a mask (order-free),
-// trimmed guest name. Nights derive from the dates, so they are not hashed separately.
+// holdRequestHash fingerprints the normalized client input: rooms as a mask (order-free),
+// trimmed guest name. Nights derive from the dates; the deposit is quoted server-side, so a
+// price change between retries never turns a genuine retry into a 422.
 func holdRequestHash(p HoldParams) []byte {
 	canon := strconv.FormatInt(p.PropertyID, 10) + "|" + strconv.FormatUint(p.RoomMask, 10) + "|" +
-		p.CheckIn + "|" + p.CheckOut + "|" + p.GuestName + "|" +
-		strconv.FormatInt(p.DepositAmount, 10) + "|" + strconv.FormatInt(p.BankAccountID, 10)
+		p.CheckIn + "|" + p.CheckOut + "|" + p.GuestName + "|" + strconv.FormatInt(p.BankAccountID, 10)
 	sum := sha256.Sum256([]byte(canon))
 	return sum[:]
 }
@@ -56,7 +56,7 @@ func lookupKeyedHold(ctx context.Context, tx pgx.Tx, hostID int64, key string) (
 	}
 	var h keyedHold
 	err := tx.QueryRow(ctx, selectHoldByClientKeySQL, key).Scan(&h.id, &h.ref, &h.status, &h.required,
-		&h.received, &h.softExpiresAt, &h.hardExpiresAt, &h.requestHash)
+		&h.received, &h.total, &h.softExpiresAt, &h.hardExpiresAt, &h.requestHash)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return keyedHold{}, false, nil
 	}
@@ -69,7 +69,7 @@ func lookupKeyedHold(ctx context.Context, tx pgx.Tx, hostID int64, key string) (
 type keyedHold struct {
 	id                           int64
 	ref, status                  string
-	required, received           int64
+	required, received, total    int64
 	softExpiresAt, hardExpiresAt time.Time
 	requestHash                  []byte
 }
@@ -89,7 +89,7 @@ func replayHold(ctx context.Context, tx pgx.Tx, p HoldParams, h keyedHold, now t
 		return HoldPaymentQR{}, err
 	}
 	qr.Amount, qr.Ref = owed, h.ref
-	out := HoldPaymentQR{HoldID: h.id, PaymentRef: h.ref, Amount: owed,
+	out := HoldPaymentQR{HoldID: h.id, PaymentRef: h.ref, Amount: owed, TotalAmount: h.total,
 		SoftExpiresAt: h.softExpiresAt, HardExpiresAt: h.hardExpiresAt}
 	if out.QR, err = BuildVietQR(qr); err != nil {
 		return HoldPaymentQR{}, fmt.Errorf("build vietqr: %w", err)

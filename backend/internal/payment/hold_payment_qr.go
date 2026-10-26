@@ -28,6 +28,7 @@ type HoldPaymentQR struct {
 	HoldID        int64
 	PaymentRef    string
 	Amount        int64
+	TotalAmount   int64 // quoted stay total; 0 where the caller does not report it
 	QR            string
 	SoftExpiresAt time.Time // UI countdown end = last moment a QR is issued
 	HardExpiresAt time.Time

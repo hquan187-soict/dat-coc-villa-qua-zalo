@@ -9,9 +9,9 @@
 ## Đang làm gì
 - **Phase:** Tuần 1 — Khóa lõi **XONG** ([04_roadmap](04_roadmap_6weeks.md)). Toàn backend: `golangci-lint` 0 issues + `go test -race ./...` xanh.
 - **Phase:** Tuần 2 — Bảo mật dữ liệu **XONG**. Backend lint 0 + `go test -race` xanh (RLS test chạy PG thật); frontend `tsc` 0 + vitest xanh.
-- **Phase:** Tuần 3 — Thanh toán VietQR phi lưu ký **XONG** (3/3). Backend lint 0 + `go test -race` xanh, 160 PASS, 0 SKIP. API tạo hold `POST /api/holds` + header `Idempotency-Key` xong.
+- **Phase:** Tuần 3 — Thanh toán VietQR phi lưu ký **XONG** (3/3). Backend lint 0 + `go test -race` xanh, 164 PASS, 0 SKIP. API tạo hold `POST /api/holds` + `Idempotency-Key` + báo giá cọc phía server (migration 006) xong.
 - **DOING:** (chưa bắt đầu) Tuần 4 — Giao diện CTV + Host.
-- **NEXT:** User kiểm PayOS sandbox (05 §1a D3 + webhook test `confirmWebhook` vs cửa sổ 5') -> chốt nguồn QR. Sau đó Tuần 4 ([04_roadmap](04_roadmap_6weeks.md)); nợ: auth CTV -> host (API hold đang dùng `tenant.HostIDFromContext`); bảng giá/tỷ lệ cọc theo property (migration 006). Plan Tuần 3: [05_week3_payment_plan.md](05_week3_payment_plan.md). Nợ T2: auth middleware gắn `tenant.WithHostID`; build WASM QR decoder thật.
+- **NEXT:** User kiểm PayOS sandbox (05 §1a D3 + webhook test `confirmWebhook` vs cửa sổ 5') -> chốt nguồn QR. Sau đó Tuần 4 ([04_roadmap](04_roadmap_6weeks.md)); nợ: auth CTV -> host (API hold đang dùng `tenant.HostIDFromContext`); API Host nhập giá/override (Tuần 4 admin); FK tổng hợp `(property_id, host_id)` cho `hold_locks`/`bookings` như bảng giá. Plan Tuần 3: [05_week3_payment_plan.md](05_week3_payment_plan.md). Nợ T2: auth middleware gắn `tenant.WithHostID`; build WASM QR decoder thật.
 
 ## Checklist (cập nhật cuối mỗi task)
 ### Tuần 1 — Khóa lõi
@@ -72,6 +72,10 @@
 
 - 2026-10-26: `Idempotency-Key` cho `POST /api/holds` (G1-G3 user duyệt): tùy chọn; `^[A-Za-z0-9_-]{8,64}$`, theo Host, không hết hạn (migration 005: `client_idempotency_key` + `request_hash`, UNIQUE (host_id, key)). Cùng key+payload -> 201 + `Idempotent-Replayed: true`; payload khác -> 422; hold hết payable -> 409.
 - 2026-10-26: Đồng thời cùng key -> `pg_advisory_xact_lock(sha256(host,key)[:8])` trong txn: request sau thấy hold đã commit -> replay, không chạm Redis (tránh Release bù nhả nhầm lock của request đầu). Replay QR = số còn thiếu (không gây trả thừa).
+
+- 2026-10-26: Migration 006 (H1-H5 user duyệt): `property_pricing` (giá/phòng/đêm thường + cuối tuần = đêm T6/T7, `deposit_percent`) + `property_rate_overrides` (theo ngày, ưu tiên nhất), FORCE RLS; giá ≤ 1e9 -> tổng ≤ 13 chữ số. `hold_locks.total_amount`.
+- 2026-10-26: Cọc do server tính: `ceil(total × % / 100)` làm tròn lên 1.000 VND, không vượt total. Body gửi `depositAmount` -> 400. Chưa có giá -> 409 `pricing_not_configured` (trước Redis). Hash `Idempotency-Key` bỏ deposit.
+- 2026-10-26: FK tổng hợp `(property_id, host_id) -> properties(id, host_id)` cho bảng giá: RLS WITH CHECK chỉ chứng minh host_id = người gọi, FK chứng minh property thuộc host đó (chặn Host A định giá property Host B).
 
 ## Câu hỏi mở / chờ quyết
 - Prod: app kết nối bằng role nào? Phải NOSUPERUSER + NOBYPASSRLS (owner OK nhờ FORCE).

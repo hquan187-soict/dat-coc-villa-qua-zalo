@@ -32,7 +32,7 @@ func holdDates() (checkIn, checkOut, firstNight string) {
 func createHold(t *testing.T, e *itEnv, host, property int64) (int, map[string]any) {
 	t.Helper()
 	in, out, _ := holdDates()
-	body := fmt.Sprintf(`{"propertyId":%d,"rooms":[2],"checkIn":"%s","checkOut":"%s","guestName":"Guest New","depositAmount":400000}`, property, in, out)
+	body := fmt.Sprintf(`{"propertyId":%d,"rooms":[2],"checkIn":"%s","checkOut":"%s","guestName":"Guest New"}`, property, in, out)
 	mux := http.NewServeMux()
 	payment.NewHoldCreateHandler(e.pool, e.locker, slog.New(slog.NewTextHandler(io.Discard, nil))).Register(mux)
 	req := httptest.NewRequest(http.MethodPost, "/api/holds", bytes.NewBufferString(body))

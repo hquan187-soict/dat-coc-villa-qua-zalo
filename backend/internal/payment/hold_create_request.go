@@ -16,13 +16,13 @@ const (
 
 // createHoldRequest is the ONLY accepted shape. Rooms are indexes, not a uint64 mask: JS numbers
 // lose precision above 2^53. No bank fields: the QR target is the Host's verified account.
+// No depositAmount: the server quotes it from property_pricing (CTV cannot set the deposit).
 type createHoldRequest struct {
 	PropertyID    int64  `json:"propertyId"`
 	Rooms         []int  `json:"rooms"`
 	CheckIn       string `json:"checkIn"`
 	CheckOut      string `json:"checkOut"`
 	GuestName     string `json:"guestName"`
-	DepositAmount int64  `json:"depositAmount"`
 	BankAccountID int64  `json:"bankAccountId"`
 }
 
@@ -34,7 +34,6 @@ type HoldParams struct {
 	CheckOut      string
 	Nights        []string
 	GuestName     string
-	DepositAmount int64
 	BankAccountID int64
 }
 
@@ -60,9 +59,6 @@ func parseCreateHoldRequest(req createHoldRequest, now time.Time) (HoldParams, *
 	if checkin.ValidateFullName(req.GuestName) != nil {
 		return HoldParams{}, &holdRequestError{"invalid_guest_name"}
 	}
-	if req.DepositAmount <= 0 || req.DepositAmount > maxDepositAmount {
-		return HoldParams{}, &holdRequestError{"invalid_deposit"}
-	}
 	if req.BankAccountID < 0 {
 		return HoldParams{}, &holdRequestError{"invalid_bank_account_id"}
 	}
@@ -73,7 +69,6 @@ func parseCreateHoldRequest(req createHoldRequest, now time.Time) (HoldParams, *
 		CheckOut:      req.CheckOut,
 		Nights:        nights,
 		GuestName:     strings.TrimSpace(req.GuestName),
-		DepositAmount: req.DepositAmount,
 		BankAccountID: req.BankAccountID,
 	}, nil
 }

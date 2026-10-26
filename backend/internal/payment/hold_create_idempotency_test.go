@@ -19,7 +19,7 @@ const hcKey = "2f1c9a7e-5b3d-4e8a-9c11-0d6f3a2b7e44"
 
 // hcParams mirrors hcValidBody after validation (nights do not enter the hash).
 var hcParams = HoldParams{PropertyID: 101, RoomMask: 0b11, CheckIn: "2026-10-30", CheckOut: "2026-11-01",
-	GuestName: "Guest A", DepositAmount: 500000}
+	GuestName: "Guest A"}
 
 func (hc *hcHarness) doKey(t *testing.T, key, body string) (int, map[string]any, string) {
 	t.Helper()
@@ -47,7 +47,7 @@ func (hc *hcHarness) expectKeyLookup(rows *pgxmock.Rows) {
 
 func keyedHoldRows() *pgxmock.Rows {
 	return pgxmock.NewRows([]string{"id", "payment_ref", "status", "required_amount", "received_amount",
-		"soft_expires_at", "hard_expires_at", "request_hash"})
+		"total_amount", "soft_expires_at", "hard_expires_at", "request_hash"})
 }
 
 // First use of a key: normal create, key + payload hash stored with the hold.
@@ -56,11 +56,12 @@ func TestCreateHoldKey_FirstUse_StoresKeyAndHash(t *testing.T) {
 	hc.expectKeyLookup(keyedHoldRows())
 	hc.mock.ExpectQuery(regexp.QuoteMeta(selectPropertyMasksSQL)).WithArgs(int64(101)).
 		WillReturnRows(pgxmock.NewRows([]string{"allowed_mask", "occupied_mask"}).AddRow(int64(0b1111), int64(0)))
+	hc.expectPricing(true)
 	hc.expectAccount(true)
 	hc.mock.ExpectQuery(regexp.QuoteMeta(insertHoldSQL)).
 		WithArgs(int64(101), int64(1), int64(0b11), "2026-10-30", "2026-11-01",
 			hcNow.Add(holdlock.SoftTTL), hcNow.Add(holdlock.HardTTL),
-			pgxmock.AnyArg(), "Guest A", pgxmock.AnyArg(), int64(500000), hcKey, holdRequestHash(hcParams)).
+			pgxmock.AnyArg(), "Guest A", pgxmock.AnyArg(), int64(500000), int64(5_000_000), hcKey, holdRequestHash(hcParams)).
 		WillReturnRows(pgxmock.NewRows([]string{"id"}).AddRow(int64(9)))
 	hc.mock.ExpectCommit()
 
@@ -78,7 +79,7 @@ func TestCreateHoldKey_FirstUse_StoresKeyAndHash(t *testing.T) {
 // [1,0] and [0,1] are the same rooms -> same payload.
 func TestCreateHoldKey_Replay_NoSecondLock(t *testing.T) {
 	hc := newHCHarness(t)
-	hc.expectKeyLookup(keyedHoldRows().AddRow(int64(9), whRef, "ACTIVE", int64(500000), int64(0),
+	hc.expectKeyLookup(keyedHoldRows().AddRow(int64(9), whRef, "ACTIVE", int64(500000), int64(0), int64(5_000_000),
 		hcNow.Add(10*time.Minute), hcNow.Add(13*time.Minute), holdRequestHash(hcParams)))
 	hc.expectAccount(true)
 	hc.mock.ExpectCommit()
@@ -86,7 +87,7 @@ func TestCreateHoldKey_Replay_NoSecondLock(t *testing.T) {
 	body := strings.Replace(hcValidBody, "[0,1]", "[1,0]", 1)
 	code, resp, replayed := hc.doKey(t, hcKey, body)
 	if code != http.StatusCreated || resp["holdId"] != float64(9) || resp["paymentRef"] != whRef ||
-		resp["amount"] != float64(500000) || replayed != "true" {
+		resp["amount"] != float64(500000) || resp["totalAmount"] != float64(5_000_000) || replayed != "true" {
 		t.Fatalf("got %d %v replayed=%q", code, resp, replayed)
 	}
 	if hc.held(t) {
@@ -111,7 +112,7 @@ func TestCreateHoldKey_ReplayRefusals(t *testing.T) {
 	}
 	for name, c := range cases {
 		hc := newHCHarness(t)
-		hc.expectKeyLookup(keyedHoldRows().AddRow(int64(9), whRef, c.status, int64(500000), int64(0),
+		hc.expectKeyLookup(keyedHoldRows().AddRow(int64(9), whRef, c.status, int64(500000), int64(0), int64(5_000_000),
 			c.soft, c.soft.Add(3*time.Minute), c.hash))
 		hc.mock.ExpectRollback()
 		if code, resp, _ := hc.doKey(t, hcKey, hcValidBody); code != c.code || resp["error"] != c.errMsg {

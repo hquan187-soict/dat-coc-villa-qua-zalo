@@ -27,7 +27,7 @@ type keyedResult struct {
 func createHoldWithKey(t *testing.T, e *itEnv, host, property int64, rooms, key string) keyedResult {
 	t.Helper()
 	in, out, _ := holdDates()
-	body := fmt.Sprintf(`{"propertyId":%d,"rooms":%s,"checkIn":"%s","checkOut":"%s","guestName":"Guest Key","depositAmount":400000}`,
+	body := fmt.Sprintf(`{"propertyId":%d,"rooms":%s,"checkIn":"%s","checkOut":"%s","guestName":"Guest Key"}`,
 		property, rooms, in, out)
 	mux := http.NewServeMux()
 	payment.NewHoldCreateHandler(e.pool, e.locker, slog.New(slog.NewTextHandler(io.Discard, nil))).Register(mux)

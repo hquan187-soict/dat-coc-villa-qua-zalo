@@ -23,7 +23,9 @@ import (
 // hcNow = 10:00 Vietnam time on 2026-10-26; the hold is for nights 30 and 31 Oct.
 var hcNow = time.Date(2026, 10, 26, 10, 0, 0, 0, time.FixedZone("ICT", 7*3600))
 
-const hcValidBody = `{"propertyId":101,"rooms":[0,1],"checkIn":"2026-10-30","checkOut":"2026-11-01","guestName":"Guest A","depositAmount":500000}`
+// No depositAmount: the server quotes it. Fri + Sat nights x 2 rooms x 1,250,000 weekend rate
+// = 5,000,000 total; 10% deposit = 500,000.
+const hcValidBody = `{"propertyId":101,"rooms":[0,1],"checkIn":"2026-10-30","checkOut":"2026-11-01","guestName":"Guest A"}`
 
 type hcHarness struct {
 	mock   pgxmock.PgxPoolIface
@@ -77,6 +79,19 @@ func (hc *hcHarness) expectProperty(found bool, allowed, occupied int64) {
 	hc.mock.ExpectQuery(regexp.QuoteMeta(selectPropertyMasksSQL)).WithArgs(int64(101)).WillReturnRows(rows)
 }
 
+// expectPricing: property_pricing row (absent when found=false) + no rate overrides.
+func (hc *hcHarness) expectPricing(found bool) {
+	rows := pgxmock.NewRows([]string{"weekday_rate", "weekend_rate", "deposit_percent"})
+	if found {
+		rows.AddRow(int64(1_000_000), int64(1_250_000), int64(10))
+	}
+	hc.mock.ExpectQuery(regexp.QuoteMeta(selectPricingSQL)).WithArgs(int64(101)).WillReturnRows(rows)
+	if found {
+		hc.mock.ExpectQuery(regexp.QuoteMeta(selectRateOverridesSQL)).WithArgs(int64(101), "2026-10-30", "2026-11-01").
+			WillReturnRows(pgxmock.NewRows([]string{"night", "rate"}))
+	}
+}
+
 func (hc *hcHarness) expectAccount(found bool) {
 	rows := pgxmock.NewRows([]string{"bank_bin", "account_no"})
 	if found {
@@ -95,7 +110,7 @@ func (hc *hcHarness) expectInsert(id int64) *pgxmock.ExpectedQuery {
 	return hc.mock.ExpectQuery(regexp.QuoteMeta(insertHoldSQL)).
 		WithArgs(int64(101), int64(1), int64(0b11), "2026-10-30", "2026-11-01",
 			hcNow.Add(holdlock.SoftTTL), hcNow.Add(holdlock.HardTTL),
-			pgxmock.AnyArg(), "Guest A", pgxmock.AnyArg(), int64(500000), nil, nil).
+			pgxmock.AnyArg(), "Guest A", pgxmock.AnyArg(), int64(500000), int64(5_000_000), nil, nil).
 		WillReturnRows(rows)
 }
 
