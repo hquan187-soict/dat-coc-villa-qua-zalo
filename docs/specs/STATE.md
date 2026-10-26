@@ -8,8 +8,9 @@
 
 ## Đang làm gì
 - **Phase:** Tuần 1 — Khóa lõi **XONG** ([04_roadmap](04_roadmap_6weeks.md)). Toàn backend: `golangci-lint` 0 issues + `go test -race ./...` xanh.
-- **DOING:** Tuần 2 — Bảo mật dữ liệu. Task 1/3 (RLS) + 2/3 (CCCD at-rest) XONG.
-- **NEXT:** Task 3/3 — nối WASM decode CCCD -> API (12 số + tên, no image) + verify `fill(0)` trong `finally` (trình plan, chờ OK).
+- **Phase:** Tuần 2 — Bảo mật dữ liệu **XONG**. Backend lint 0 + `go test -race` xanh (RLS test chạy PG thật); frontend `tsc` 0 + vitest xanh.
+- **DOING:** (chưa bắt đầu) Tuần 3 — Thanh toán VietQR phi lưu ký.
+- **NEXT:** Plan Tuần 3 (VietQR EMVCo generate + CRC-16, tái dùng TLV parser). Nợ T2: auth middleware gắn `tenant.WithHostID`; build WASM QR decoder thật.
 
 ## Checklist (cập nhật cuối mỗi task)
 ### Tuần 1 — Khóa lõi
@@ -20,7 +21,7 @@
 ### Tuần 2 — Bảo mật dữ liệu
 - [x] RLS SET LOCAL + test isolation host A/B (`tenant.WithHostTx` + migration 002 FORCE RLS)
 - [x] AES-256-GCM + HMAC blind index CCCD (`cccdvault` + `guest.FindBookingIDsByIDHMAC` + migration 003)
-- [ ] nối WASM decode (no image) + verify fill(0) finally
+- [x] nối WASM decode (no image) + verify fill(0) finally (`checkin` API + `checkin_scan_pipeline.ts`; WASM decoder tiêm qua `PixelDecoder`)
 ### Tuần 3-6
 - [ ] (xem 04_roadmap)
 
@@ -40,9 +41,15 @@
 - 2026-10-26: Test RLS = Postgres thật qua `TEST_DATABASE_URL` (superuser cluster test riêng), không mock. Không có DSN -> `t.Skip`.
 - 2026-10-26: CCCD blob = `nonce(12)‖ct‖tag(16)` qua `cipher.NewGCMWithRandomNonce`, AAD `villasync:cccd:v1`. 2 key env `CCCD_ENC_KEY`/`CCCD_HMAC_KEY` (base64 32B), cấm trùng nhau.
 - 2026-10-26: Tra khách cũ ở package `guest` (không phải `booking`) -> tránh import cycle với tenant test. Index `(host_id, id_number_hmac)` partial.
+- 2026-10-26: API check-in chỉ nhận JSON `{idNumber, fullName}`: 1 KB cap, `DisallowUnknownFields`, chặn trailing JSON, non-JSON -> 415. Host lấy từ `tenant.HostIDFromContext` (thiếu -> 401).
+- 2026-10-26: `withRAMWipe` cũ đưa ctx cho decoder -> bản sao `getImageData` không bị xóa. Nay tự lấy ImageData, `fill(0)` chính buffer đó trong `finally`.
+- 2026-10-26: Lỗi CCCD = mã cố định (`CccdValidationError.code`), message không chèn chữ số. Thêm kiểm năm sinh index 3..5 vs DOB.
+- 2026-10-26: Frontend toolchain: TypeScript 7 (strict + `noUncheckedIndexedAccess`), vitest 5, zod 4.
 
 ## Câu hỏi mở / chờ quyết
 - Chọn SePay hay PayOS làm provider chính? (ảnh hưởng format webhook)
 - Prod: app kết nối bằng role nào? Phải NOSUPERUSER + NOBYPASSRLS (owner OK nhờ FORCE).
+- Auth: JWT hay Zalo access token -> middleware gắn host_id? (checkin API đang chờ).
+- WASM QR decoder: zxing-wasm hay tự build (Rust/zbar)? Interface `PixelDecoder<string>` đã sẵn.
 - Xoay key CCCD (rotation): AAD `v1` sẵn chỗ cho version; chưa có re-encrypt job.
 - Khóa coarse (cả villa/đêm) cho MVP hay fine (room_mask) ngay? -> hiện chọn fine.

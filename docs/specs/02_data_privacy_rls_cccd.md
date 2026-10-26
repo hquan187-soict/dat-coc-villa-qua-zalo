@@ -31,7 +31,9 @@ camera frame (RAM) ──► decode QR/MRZ (WASM) ──► {12 số CCCD, họ 
                                               gửi API (TLS) — KHÔNG gửi ảnh
 ```
 
-Code frontend đã có: [`cccd_qr_decoder.ts`](../../frontend/src/features/zero-image-checkin/cccd_qr_decoder.ts), [`ram_frame_wiper.ts`](../../frontend/src/features/zero-image-checkin/ram_frame_wiper.ts). Kiểm: `fill(0)` phải nằm trong `finally` để chạy cả khi decode throw.
+Code frontend: [`cccd_qr_decoder.ts`](../../frontend/src/features/zero-image-checkin/cccd_qr_decoder.ts), [`ram_frame_wiper.ts`](../../frontend/src/features/zero-image-checkin/ram_frame_wiper.ts), [`checkin_scan_pipeline.ts`](../../frontend/src/features/zero-image-checkin/checkin_scan_pipeline.ts). `fill(0)` nằm trong `finally` (có test cả khi decode throw); pixel đã về 0 **trước** khi gọi mạng (có test).
+
+API: [`POST /api/bookings/{id}/checkin`](../../backend/internal/checkin/checkin_handler.go) chỉ nhận JSON `{idNumber, fullName}` (≤ 1 KB, cấm field lạ, non-JSON -> 415) -> validate tỉnh/giới tính -> `cccdvault` -> `UPDATE` trong `tenant.WithHostTx`.
 
 ## 3. CCCD at-rest — AES-256-GCM + blind index
 

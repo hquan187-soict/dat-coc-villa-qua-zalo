@@ -18,6 +18,27 @@ export interface CCCDData {
 const PROVINCE_CODE_MIN = 1;
 const PROVINCE_CODE_MAX = 96;
 
+export type CccdErrorCode = "length" | "non_digit" | "province" | "gender_century" | "birth_year";
+
+// Fixed, digit-free messages: never interpolate CCCD digits (no PII if an error gets logged).
+const CCCD_ERROR_MESSAGES: Record<CccdErrorCode, string> = {
+  length: "Invalid CCCD: wrong length",
+  non_digit: "Invalid CCCD: digits only",
+  province: "Invalid CCCD: unknown province code",
+  gender_century: "Invalid CCCD: unknown gender/century code",
+  birth_year: "Invalid CCCD: birth year does not match date of birth",
+};
+
+export class CccdValidationError extends Error {
+  readonly code: CccdErrorCode;
+
+  constructor(code: CccdErrorCode) {
+    super(CCCD_ERROR_MESSAGES[code]);
+    this.name = "CccdValidationError";
+    this.code = code;
+  }
+}
+
 export function decodeCCCDQR(rawQR: string): CCCDData {
   const fields = rawQR.split("|");
 
@@ -36,6 +57,7 @@ export function decodeCCCDQR(rawQR: string): CCCDData {
   const issueDate = fields[6] ?? "";
 
   validateIDNumber(idNumber);
+  validateBirthYear(idNumber, dateOfBirth);
 
   return {
     idNumber,
@@ -49,27 +71,36 @@ export function decodeCCCDQR(rawQR: string): CCCDData {
   };
 }
 
+/** index 0..2 = province 001-096; index 3 = gender/century (0,2 = Nam; 1,3 = Nu). */
 export function validateIDNumber(idNumber: string): void {
   if (idNumber.length !== 12) {
-    throw new Error(`ID number must be 12 digits, got ${idNumber.length}`);
+    throw new CccdValidationError("length");
   }
 
   if (!/^\d{12}$/.test(idNumber)) {
-    throw new Error("ID number must contain only digits");
+    throw new CccdValidationError("non_digit");
   }
 
-  const provinceCode = parseInt(idNumber.slice(0, 3), 10);
+  const provinceCode = Number(idNumber.slice(0, 3));
   if (provinceCode < PROVINCE_CODE_MIN || provinceCode > PROVINCE_CODE_MAX) {
-    throw new Error(
-      `Invalid province code: ${provinceCode} (valid: ${PROVINCE_CODE_MIN}-${PROVINCE_CODE_MAX})`
-    );
+    throw new CccdValidationError("province");
   }
 
-  const genderCenturyCode = parseInt(idNumber[3], 10);
-  if (![0, 1, 2, 3].includes(genderCenturyCode)) {
-    throw new Error(
-      `Invalid gender/century code: ${genderCenturyCode} (valid: 0=Nam 20th, 1=Nu 20th, 2=Nam 21st, 3=Nu 21st)`
-    );
+  const genderCenturyCode = Number(idNumber.charAt(3));
+  if (genderCenturyCode > 3) {
+    throw new CccdValidationError("gender_century");
+  }
+}
+
+/** index 3 gives the century (0,1 = 19xx; 2,3 = 20xx), index 4..5 the year; must match DOB DDMMYYYY. */
+function validateBirthYear(idNumber: string, dateOfBirth: string): void {
+  if (!/^\d{8}$/.test(dateOfBirth)) {
+    throw new CccdValidationError("birth_year");
+  }
+  const century = Number(idNumber.charAt(3)) <= 1 ? 1900 : 2000;
+  const yearFromId = century + Number(idNumber.slice(4, 6));
+  if (yearFromId !== Number(dateOfBirth.slice(4, 8))) {
+    throw new CccdValidationError("birth_year");
   }
 }
 

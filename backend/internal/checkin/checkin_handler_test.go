@@ -1,0 +1,174 @@
+package checkin
+
+import (
+	"bytes"
+	"context"
+	"crypto/rand"
+	"encoding/json"
+	"errors"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"github.com/your-username/villasync-truststay/backend/internal/cccdvault"
+	"github.com/your-username/villasync-truststay/backend/internal/tenant"
+)
+
+const (
+	validCCCD  = "001099012345" // tổng hợp, không phải người thật
+	validBody  = `{"idNumber":"001099012345","fullName":"  Nguyễn Văn A "}`
+	checkinURL = "/api/bookings/555/checkin"
+	jsonCT     = "application/json"
+)
+
+type saveCall struct {
+	hostID, bookingID int64
+	g                 GuestIdentity
+}
+
+type fakeStore struct {
+	calls []saveCall
+	err   error
+}
+
+func (f *fakeStore) SaveGuestIdentity(_ context.Context, hostID, bookingID int64, g GuestIdentity) error {
+	f.calls = append(f.calls, saveCall{hostID, bookingID, g})
+	return f.err
+}
+
+type harness struct {
+	mux   *http.ServeMux
+	store *fakeStore
+	vault *cccdvault.Vault
+	logs  *bytes.Buffer
+}
+
+func newHarness(t *testing.T) *harness {
+	t.Helper()
+	enc, mac := make([]byte, cccdvault.KeySize), make([]byte, cccdvault.KeySize)
+	if _, err := rand.Read(enc); err != nil {
+		t.Fatalf("rand: %v", err)
+	}
+	if _, err := rand.Read(mac); err != nil {
+		t.Fatalf("rand: %v", err)
+	}
+	vault, err := cccdvault.NewVault(enc, mac)
+	if err != nil {
+		t.Fatalf("vault: %v", err)
+	}
+	hs := &harness{mux: http.NewServeMux(), store: &fakeStore{}, vault: vault, logs: &bytes.Buffer{}}
+	NewHandler(vault, hs.store, slog.New(slog.NewJSONHandler(hs.logs, nil))).Register(hs.mux)
+	return hs
+}
+
+// do gửi request; hostID > 0 = auth middleware đã gắn host vào ctx.
+func (hs *harness) do(hostID int64, path, contentType, body string) *httptest.ResponseRecorder {
+	req := httptest.NewRequest(http.MethodPost, path, strings.NewReader(body))
+	req.Header.Set("Content-Type", contentType)
+	if hostID > 0 {
+		req = req.WithContext(tenant.WithHostID(req.Context(), hostID))
+	}
+	rec := httptest.NewRecorder()
+	hs.mux.ServeHTTP(rec, req)
+	return rec
+}
+
+func errorCode(t *testing.T, rec *httptest.ResponseRecorder) string {
+	t.Helper()
+	var resp struct {
+		Error string `json:"error"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
+		t.Fatalf("response không phải JSON lỗi: %v", err)
+	}
+	return resp.Error
+}
+
+// assertNoPII: số CCCD không được xuất hiện trong response lẫn log.
+func (hs *harness) assertNoPII(t *testing.T, rec *httptest.ResponseRecorder, cccd string) {
+	t.Helper()
+	if strings.Contains(rec.Body.String(), cccd) {
+		t.Errorf("response lộ CCCD: %s", rec.Body.String())
+	}
+	if strings.Contains(hs.logs.String(), cccd) {
+		t.Errorf("log lộ CCCD: %s", hs.logs.String())
+	}
+}
+
+// Hợp lệ -> 204; lưu ciphertext (giải mã ra đúng) + blind index; tên đã trim; log chỉ id + status.
+func TestCheckin_Valid_StoresEncrypted(t *testing.T) {
+	hs := newHarness(t)
+	rec := hs.do(7, checkinURL, jsonCT, validBody)
+
+	if rec.Code != http.StatusNoContent {
+		t.Fatalf("status = %d, want 204 (body %s)", rec.Code, rec.Body.String())
+	}
+	if len(hs.store.calls) != 1 {
+		t.Fatalf("store calls = %d, want 1", len(hs.store.calls))
+	}
+	c := hs.store.calls[0]
+	if c.hostID != 7 || c.bookingID != 555 || c.g.FullName != "Nguyễn Văn A" {
+		t.Errorf("store call = host %d booking %d name %q", c.hostID, c.bookingID, c.g.FullName)
+	}
+	if bytes.Contains(c.g.IDNumberEnc, []byte(validCCCD)) {
+		t.Error("id_number_enc chứa plaintext")
+	}
+	if got, err := hs.vault.Decrypt(c.g.IDNumberEnc); err != nil || got != validCCCD {
+		t.Errorf("ciphertext không giải mã ra CCCD gốc: err %v", err)
+	}
+	if want, err := hs.vault.BlindIndex(validCCCD); err != nil || !bytes.Equal(c.g.IDNumberHMAC, want) {
+		t.Errorf("id_number_hmac sai: err %v", err)
+	}
+	if !strings.Contains(hs.logs.String(), `"booking_id":555`) {
+		t.Errorf("log phải có booking_id: %s", hs.logs.String())
+	}
+	hs.assertNoPII(t, rec, validCCCD)
+}
+
+// Không có host trong ctx (chưa auth) -> 401, không chạm store.
+func TestCheckin_NoHost_Unauthorized(t *testing.T) {
+	hs := newHarness(t)
+	rec := hs.do(0, checkinURL, jsonCT, validBody)
+	if rec.Code != http.StatusUnauthorized || errorCode(t, rec) != "unauthorized" {
+		t.Fatalf("status = %d, want 401 unauthorized", rec.Code)
+	}
+	if len(hs.store.calls) != 0 {
+		t.Error("store không được gọi khi chưa auth")
+	}
+}
+
+func TestCheckin_InvalidBookingID(t *testing.T) {
+	hs := newHarness(t)
+	for _, path := range []string{"/api/bookings/abc/checkin", "/api/bookings/0/checkin", "/api/bookings/-5/checkin"} {
+		rec := hs.do(7, path, jsonCT, validBody)
+		if rec.Code != http.StatusBadRequest || errorCode(t, rec) != "invalid_booking_id" {
+			t.Errorf("%s: status = %d, want 400 invalid_booking_id", path, rec.Code)
+		}
+	}
+	if len(hs.store.calls) != 0 {
+		t.Error("store không được gọi")
+	}
+}
+
+// Booking không có / thuộc host khác (RLS ẩn) -> 404; lỗi DB khác -> 500. Không lộ CCCD.
+func TestCheckin_StoreErrors(t *testing.T) {
+	cases := []struct {
+		err      error
+		status   int
+		wantCode string
+	}{
+		{ErrBookingNotFound, http.StatusNotFound, "booking_not_found"},
+		{errors.New("connection reset by peer"), http.StatusInternalServerError, "internal"},
+	}
+	for _, c := range cases {
+		hs := newHarness(t)
+		hs.store.err = c.err
+		rec := hs.do(7, checkinURL, jsonCT, validBody)
+		if rec.Code != c.status || errorCode(t, rec) != c.wantCode {
+			t.Errorf("%v: status = %d, want %d %s", c.err, rec.Code, c.status, c.wantCode)
+		}
+		hs.assertNoPII(t, rec, validCCCD)
+	}
+}
