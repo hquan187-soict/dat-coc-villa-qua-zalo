@@ -34,7 +34,7 @@ acquireMultiNight(property_id, room_mask, [n1..nK], idem):
 
 ## 4. Idempotency webhook (LỖ HỔNG #1 — chưa code)
 
-[`ErrDuplicateWebhook`](../../backend/internal/payment/sepay_payos_webhook_verifier.go#L20) khai báo nhưng **không bao giờ trả về**. Bảng [`webhook_events`](../../infra/migrations/001_init_bitmask_rls.sql#L70) có `event_id UNIQUE` nhưng chưa dùng.
+[`ErrDuplicateWebhook`](../../backend/internal/payment/deposit_status.go#L17) khai báo nhưng **không bao giờ trả về**. Bảng [`webhook_events`](../../infra/migrations/001_init_bitmask_rls.sql#L70) có `event_id UNIQUE` nhưng chưa dùng.
 
 **Bắt buộc:** webhook có thể trùng / mất gói / về trễ. Dedupe = INSERT-first:
 
@@ -89,7 +89,7 @@ sequenceDiagram
 | Webhook về trễ (>15', <18') | Vẫn trong hard-TTL grace -> confirm OK |
 | Webhook không bao giờ về | Hard-TTL hết -> auto-release, `occupied_mask` không đổi, UI mở lại căn |
 | Webhook trùng | `ON CONFLICT DO NOTHING` -> `ErrDuplicateWebhook`, trả 200, không ghi 2 lần |
-| Cọc thiếu | [`ProcessDeposit`](../../backend/internal/payment/sepay_payos_webhook_verifier.go#L62) -> `PARTIAL_DEPOSIT_HOLD` + QR phần còn lại (Tag 54 remainder) |
+| Cọc thiếu | [`ProcessDeposit`](../../backend/internal/payment/deposit_status.go#L27) -> `PARTIAL_DEPOSIT_HOLD` + QR phần còn lại (Tag 54 remainder) |
 | Redis flush mất lock | Khôi phục từ `hold_locks` (soft/hard_expires_at) khi khởi động |
 | 2 webhook cùng lúc 1 property | `SELECT ... FOR UPDATE` serialize -> chỉ 1 commit, cái sau thấy mask đã chiếm |
 

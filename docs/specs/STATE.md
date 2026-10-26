@@ -9,8 +9,8 @@
 ## Đang làm gì
 - **Phase:** Tuần 1 — Khóa lõi **XONG** ([04_roadmap](04_roadmap_6weeks.md)). Toàn backend: `golangci-lint` 0 issues + `go test -race ./...` xanh.
 - **Phase:** Tuần 2 — Bảo mật dữ liệu **XONG**. Backend lint 0 + `go test -race` xanh (RLS test chạy PG thật); frontend `tsc` 0 + vitest xanh.
-- **DOING:** Tuần 3 — Thanh toán VietQR phi lưu ký. TASK 1/3 **XONG** (lint 0 + `go test -race` xanh, 0 SKIP).
-- **NEXT:** Tuần 3 TASK 2/3 — xác minh docs PayOS (ghi URL vào 05 §1) -> migration 004 + verifier + deposit webhook end-to-end. Plan đã duyệt: [05_week3_payment_plan.md](05_week3_payment_plan.md). Nợ T2: auth middleware gắn `tenant.WithHostID`; build WASM QR decoder thật.
+- **DOING:** Tuần 3 — Thanh toán VietQR phi lưu ký. TASK 1/3 + 2/3 **XONG** (lint 0 + `go test -race` xanh, 130 PASS, 0 SKIP).
+- **NEXT:** Tuần 3 TASK 3/3 — cọc thiếu -> remainder QR + `POST /api/holds/{id}/payment-qr`. TRƯỚC đó: user kiểm PayOS sandbox (05 §1a, D3). Plan đã duyệt: [05_week3_payment_plan.md](05_week3_payment_plan.md). Nợ T2: auth middleware gắn `tenant.WithHostID`; build WASM QR decoder thật.
 
 ## Checklist (cập nhật cuối mỗi task)
 ### Tuần 1 — Khóa lõi
@@ -24,7 +24,7 @@
 - [x] nối WASM decode (no image) + verify fill(0) finally (`checkin` API + `checkin_scan_pipeline.ts`; WASM decoder tiêm qua `PixelDecoder`)
 ### Tuần 3-6
 - [x] T3: VietQR builder + parser/CRC cứng + FuzzParseTLV (`payment.BuildVietQR`, `ExtractNestedTag`)
-- [ ] T3: webhook PayOS ký số (timestamp trong phần ký) end-to-end + migration 004
+- [x] T3: webhook PayOS ký số (timestamp trong phần ký) end-to-end + migration 004 (`payment.DepositWebhookHandler`, test PG thật: 2 webhook trùng -> 1 booking, ref chéo host -> không ghi)
 - [ ] T3: cọc thiếu -> remainder QR + `POST /api/holds/{id}/payment-qr`
 - [ ] Tuần 4-6 (xem 04_roadmap)
 
@@ -54,9 +54,16 @@
 - 2026-10-26: `VerifyCRC16` bắt buộc `6304` trước CRC, so hoa/thường như nhau; lỗi không echo CRC. Builder luôn xuất CRC HOA.
 - 2026-10-26: Đọc tag lồng (38/62) qua `ExtractNestedTag(ctx, fields, path...)` tái dùng `ParseTLV`. Builder chỉ nhận ASCII qua regex -> độ dài TLV = byte.
 
+- 2026-10-26: PayOS: chữ ký trên `data` (sort key), không có timestamp riêng -> 5' kiểm `transactionDateTime` đã ký. Nguồn = SDK Go chính thức v1.0.7 (payos.vn bị chặn trong container).
+- 2026-10-26: Key PayOS theo Host: URL `/webhooks/payos/{channelToken}` -> `payos_channels` (SHA-256 token, key AES-GCM). Host biết TRƯỚC khi đọc body -> `hold_locks` FORCE RLS được.
+- 2026-10-26: Dedupe + cộng tiền + booking trong 1 `WithHostTx` (`booking.CommitBookingTx` tách từ `CommitBooking`, chữ ký cũ giữ). Lỗi hạ tầng -> rollback cả dedupe -> 500 -> PayOS retry; kết quả nghiệp vụ -> 200 + status.
+- 2026-10-26: Xóa `VerifyHMACSHA256` (lỗi #3, không ai gọi); `ProcessDeposit` giữ ở `deposit_status.go`. Event id `payos:<host>:<reference>`.
+- 2026-10-26: Migration 004 NOT NULL trên `hold_locks` -> deploy khi bảng trống (hold sống ≤ 18').
+
 ## Câu hỏi mở / chờ quyết
 - Prod: app kết nối bằng role nào? Phải NOSUPERUSER + NOBYPASSRLS (owner OK nhờ FORCE).
 - Auth: JWT hay Zalo access token -> middleware gắn host_id? (checkin API đang chờ).
 - WASM QR decoder: zxing-wasm hay tự build (Rust/zbar)? Interface `PixelDecoder<string>` đã sẵn.
 - Xoay key CCCD (rotation): AAD `v1` sẵn chỗ cho version; chưa có re-encrypt job.
+- PayOS chỉ bắn webhook cho payment link? (05 §1a D3) -> quyết nguồn QR trước Task 3. PayOS gửi webhook test lúc `confirmWebhook` có `transactionDateTime` cũ -> bị 401 bởi cửa sổ 5'? cần thử sandbox.
 - Khóa coarse (cả villa/đêm) cho MVP hay fine (room_mask) ngay? -> hiện chọn fine.

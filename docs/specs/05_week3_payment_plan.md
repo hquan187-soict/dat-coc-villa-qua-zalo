@@ -9,7 +9,7 @@
 |---|---|---|---|
 | 1 | `vietqr_emvco_tlv_parser.go` L39-49 | `strconv.Atoi` nhận `"-1"`/`"+5"`; `"00-1AB"` -> `data[4:3]` **panic** (suy từ code, test đỏ phải chứng minh) | QR độc -> sập request |
 | 2 | `vietqr_emvco_tlv_parser.go` L72-78 | `VerifyCRC16` không kiểm 8 ký tự cuối = `6304`; so hex phân biệt hoa/thường | nhận QR sai cấu trúc / từ chối CRC thường |
-| 3 | `sepay_payos_webhook_verifier.go` L39-60 | HMAC chỉ ký `RawBody`; `Timestamp` KHÔNG nằm trong phần được ký | replay body cũ + timestamp mới vẫn qua 5' |
+| 3 | `sepay_payos_webhook_verifier.go` L39-60 (đã xóa ở Task 2; file còn lại = `deposit_status.go`) | HMAC chỉ ký `RawBody`; `Timestamp` KHÔNG nằm trong phần được ký | replay body cũ + timestamp mới vẫn qua 5' |
 | 4 | `infra/migrations/001` `hold_locks` | thiếu `host_id`, `payment_ref`, `required_amount` | webhook không có tenant -> không set RLS được (properties FORCE RLS) |
 
 Không sửa test cũ (`webhook_idempotency_test.go`) để ép xanh. Nếu đổi chữ ký hàm cũ làm vỡ test cũ -> hỏi user.
@@ -23,6 +23,21 @@ Không sửa test cũ (`webhook_idempotency_test.go`) để ép xanh. Nếu đ�
 | Tiền về sau hard-TTL (18') | KHÔNG auto-confirm. Gắn cờ `LATE_PAYMENT`, báo Host xử lý tay (không tự hoàn — không giữ tiền). |
 | Trả thừa | Confirm + cờ `OVERPAID`, Host tự xử lý. |
 | Fuzz | Seed corpus chạy trong `go test` thường; `-fuzz` dài chạy tay / CI đêm. |
+
+### 1a. PayOS — định dạng đã xác minh (Task 2, 2026-10-26)
+
+Nguồn: `payos.vn` bị network policy của container chặn (`CONNECT 403`) -> đọc **SDK Go chính thức**
+`github.com/payoshq/payos-lib-golang@v1.0.7` (tải qua `proxy.golang.org`): `signature.go` (`SortObjByKey`, `convertToString`),
+`types.go` (`WebhookType`, `WebhookDataType`), `payos.go` (`VerifyPaymentWebhookData`). Cần đối chiếu lại với
+https://payos.vn/docs/ từ máy user.
+
+| Điểm | Thực tế | Hệ quả thiết kế (D1-D3 user duyệt) |
+|---|---|---|
+| Chữ ký | `signature` = hex HMAC-SHA256(checksumKey, `k=v&...` các key của `data` sort tăng, `null`->rỗng) | `payos_signature.go`; so `hmac.Equal` trên byte MAC |
+| Timestamp | Không header, không timestamp gửi đi; chỉ `data.transactionDateTime` (nằm TRONG phần ký) | 5' window kiểm trên `transactionDateTime` (giả định `YYYY-MM-DD HH:mm:ss` UTC+7); `LATE_PAYMENT` = `transactionDateTime > hard_expires_at` |
+| Key | checksumKey theo channel; phi lưu ký -> mỗi Host 1 channel | D1: URL `POST /webhooks/payos/{channelToken}` -> `payos_channels` (SHA-256 token, key AES-256-GCM AAD `villasync:payos:v1`, env `PAYMENT_KEY_ENC_KEY`) |
+| Event id | Không có; có `data.reference` (mã GD ngân hàng) | dedupe key `payos:<host_id>:<reference>` |
+| Phạm vi webhook | `orderCode`/`paymentLinkId` bắt buộc -> có vẻ chỉ bắn cho payment link | D3: **mở** — kiểm sandbox trước Task 3; nếu đúng: `createPaymentLink` bằng key Host hoặc đổi chính sang SePay |
 
 ## 2. TASK 1/3 — VietQR builder + làm cứng parser (Go thuần, không DB)
 
