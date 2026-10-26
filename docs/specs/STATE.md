@@ -9,9 +9,9 @@
 ## Đang làm gì
 - **Phase:** Tuần 1 — Khóa lõi **XONG** ([04_roadmap](04_roadmap_6weeks.md)). Toàn backend: `golangci-lint` 0 issues + `go test -race ./...` xanh.
 - **Phase:** Tuần 2 — Bảo mật dữ liệu **XONG**. Backend lint 0 + `go test -race` xanh (RLS test chạy PG thật); frontend `tsc` 0 + vitest xanh.
-- **Phase:** Tuần 3 — Thanh toán VietQR phi lưu ký **XONG** (3/3). Backend lint 0 + `go test -race` xanh, 167 PASS, 0 SKIP. API tạo hold `POST /api/holds` + `Idempotency-Key` + báo giá cọc phía server (006) + FK tổng hợp tenant (007) xong.
+- **Phase:** Tuần 3 — Thanh toán VietQR phi lưu ký **XONG** (3/3). Backend lint 0 + `go test -race` xanh, 179 PASS, 0 SKIP. API tạo hold `POST /api/holds` + `Idempotency-Key` + báo giá cọc phía server (006) + FK tổng hợp tenant (007) + API Host nhập giá/override xong.
 - **DOING:** (chưa bắt đầu) Tuần 4 — Giao diện CTV + Host.
-- **NEXT:** User kiểm PayOS sandbox (05 §1a D3 + webhook test `confirmWebhook` vs cửa sổ 5') -> chốt nguồn QR. Sau đó Tuần 4 ([04_roadmap](04_roadmap_6weeks.md)); nợ: auth CTV -> host (API hold đang dùng `tenant.HostIDFromContext`); API Host nhập giá/override (Tuần 4 admin). Plan Tuần 3: [05_week3_payment_plan.md](05_week3_payment_plan.md). Nợ T2: auth middleware gắn `tenant.WithHostID`; build WASM QR decoder thật.
+- **NEXT:** User kiểm PayOS sandbox (05 §1a D3 + webhook test `confirmWebhook` vs cửa sổ 5') -> chốt nguồn QR. Sau đó Tuần 4 ([04_roadmap](04_roadmap_6weeks.md)); nợ: middleware auth gắn `tenant.WithHostID` + `tenant.WithRole` (Host vs CTV); trang admin Tuần 4 gọi API giá. Plan Tuần 3: [05_week3_payment_plan.md](05_week3_payment_plan.md). Nợ T2: auth middleware gắn `tenant.WithHostID`; build WASM QR decoder thật.
 
 ## Checklist (cập nhật cuối mỗi task)
 ### Tuần 1 — Khóa lõi
@@ -79,6 +79,9 @@
 
 - 2026-10-26: Migration 007 (I1-I2 user duyệt): FK tổng hợp `bookings(property_id, host_id)`, `hold_locks(property_id, host_id)`, `hold_locks(booking_id, host_id) -> bookings(id, host_id)`; FK đơn cũ xóa theo tra `pg_constraint`.
 - 2026-10-26: Thêm FK có validate trên bảng FORCE RLS: owner chạy join validate BỊ RLS lọc (và `app.current_host_id` chưa set -> lỗi). Set host giả = chỉ validate 1 host -> SAI. Cách đúng: `NO FORCE` -> ADD FK -> `FORCE` lại trong CÙNG txn (DDL giữ ACCESS EXCLUSIVE tới COMMIT). Test: dữ liệu chéo host cũ -> 007 abort `23503`, FORCE còn nguyên. Áp dụng cho mọi migration FK sau này.
+
+- 2026-10-26: API giá Host (J1-J4 user duyệt), package `pricing`: `GET|PUT /api/properties/{id}/pricing`, `PUT /api/properties/{id}/rate-overrides` (lô ≤ 90 đêm, hôm nay..+730, upsert 1 câu `unnest($n::text[], $m::bigint[])`), `DELETE .../rate-overrides/{night}`. Probe property qua RLS trước -> 404 ổn định.
+- 2026-10-26: `tenant.Role` (`RoleHost`/`RoleCTV`) qua `WithRole`/`RoleFromContext`; thiếu/lạ -> không có role (fail closed). API giá bắt buộc `RoleHost` (403) vì CTV dùng chung tenant của Host cho hold.
 
 ## Câu hỏi mở / chờ quyết
 - Prod: app kết nối bằng role nào? Phải NOSUPERUSER + NOBYPASSRLS (owner OK nhờ FORCE).
