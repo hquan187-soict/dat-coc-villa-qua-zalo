@@ -56,13 +56,9 @@ func BuildHoldPaymentQR(ctx context.Context, db tenant.TxBeginner, hostID, holdI
 			return ErrHoldNotPayable
 		}
 
-		var p VietQRParams
-		err = tx.QueryRow(ctx, selectVerifiedBankAccountSQL, bankAccountID).Scan(&p.BankBIN, &p.AccountNo)
-		if errors.Is(err, pgx.ErrNoRows) {
-			return ErrNoVerifiedBankAccount
-		}
+		p, err := selectVerifiedAccount(ctx, tx, bankAccountID)
 		if err != nil {
-			return fmt.Errorf("select verified bank account: %w", err)
+			return err
 		}
 		p.Amount, p.Ref = out.Amount, out.PaymentRef
 		if out.QR, err = BuildVietQR(p); err != nil {
@@ -74,4 +70,18 @@ func BuildHoldPaymentQR(ctx context.Context, db tenant.TxBeginner, hostID, holdI
 		return HoldPaymentQR{}, err
 	}
 	return out, nil
+}
+
+// selectVerifiedAccount returns the Host's chosen (or latest) VERIFIED account as QR params
+// without amount/ref. Must run inside the Host's RLS txn.
+func selectVerifiedAccount(ctx context.Context, tx pgx.Tx, bankAccountID int64) (VietQRParams, error) {
+	var p VietQRParams
+	err := tx.QueryRow(ctx, selectVerifiedBankAccountSQL, bankAccountID).Scan(&p.BankBIN, &p.AccountNo)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return VietQRParams{}, ErrNoVerifiedBankAccount
+	}
+	if err != nil {
+		return VietQRParams{}, fmt.Errorf("select verified bank account: %w", err)
+	}
+	return p, nil
 }
