@@ -1,0 +1,26 @@
+# Local staging smoke test on a workstation: publishes admin + api on loopback so a browser and
+# curl can reach them. Layer it on top of the home-lab file and name the services explicitly, so
+# cloudflared (which needs Tunnel credentials) is not started:
+#
+#   docker compose --env-file .env -f infra/docker-compose.homelab.yml -f infra/docker-compose.local.yml \
+#     up -d --build postgres redis migrate app-role api admin
+#   open http://localhost:3000        # admin; /api/* and /auth/* are proxied to the api container
+#   curl http://127.0.0.1:8080/healthz
+#
+# NEVER add this file on the home-lab: there api + admin stay unpublished and are reachable only
+# through the Cloudflare Tunnel + Zero Trust Access (see infra/cloudflared/config.yml).
+services:
+  admin:
+    build:
+      args:
+        NEXT_PUBLIC_DISABLE_DEV_TOKEN: ${NEXT_PUBLIC_DISABLE_DEV_TOKEN:-false}
+    ports:
+      - "127.0.0.1:3000:3000"
+  api:
+    environment:
+      APP_ENV: ${APP_ENV:-staging}
+    ports:
+      - "127.0.0.1:8080:8080"
+  payossim:
+    environment:
+      APP_ENV: ${APP_ENV:-staging}

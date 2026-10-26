@@ -1,0 +1,310 @@
+# Home-lab single-host stack. Secrets come from an --env-file, never committed:
+#   docker compose -f infra/docker-compose.homelab.yml --env-file .env up -d
+# EVERY compose command needs that --env-file (ps, logs, exec too): compose only auto-loads a .env
+# sitting next to THIS file, not the one at the repo root. The three passwords are marked required
+# (`:?`) at first use, so a forgotten flag stops with a message naming the fix instead of running
+# with empty passwords and failing later with a misleading "password authentication failed".
+# Image builds run on the home-lab host. The `migrate` service is the
+# run-once schema step; postgres no longer auto-applies infra/migrations via initdb, because
+# that only seeds an EMPTY data dir and silently skips migrations added to an existing volume.
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: villasync-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: villasync
+      POSTGRES_USER: villasync
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?pass --env-file .env}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    ports:
+      # Loopback ONLY. The backup path (infra/systemd/villasync-backup.service) runs pg_dump,
+      # pg_restore and psql on the HOST as the `villasync` user and connects to 127.0.0.1:5432,
+      # so the port has to exist there; it is never reachable from the LAN or the Tunnel.
+      - "127.0.0.1:5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U villasync"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    container_name: villasync-redis
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 320m
+    # noeviction: this Redis holds room-hold locks, webhook idempotency keys and the session
+    # denylist. An LRU policy would silently drop them under memory pressure (double booking, a
+    # replayed webhook, a revoked session alive again). Full memory now fails the WRITE loudly
+    # instead; every key carries a TTL, so space comes back on its own.
+    command: redis-server --requirepass ${REDIS_PASSWORD:?pass --env-file .env} --appendonly yes --maxmemory 256mb --maxmemory-policy noeviction
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "REDISCLI_AUTH=\"$$REDIS_PASSWORD\" redis-cli ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Run-once: applies missing migrations under an advisory lock, then exits 0.
+  migrate:
+    image: villasync/api:latest
+    build:
+      context: ..
+      dockerfile: backend/Dockerfile
+    container_name: villasync-migrate
+    restart: "no"
+    entrypoint: ["/migrate", "up", "-dir", "/migrations"]
+    environment:
+      DATABASE_URL: postgres://villasync:${POSTGRES_PASSWORD}@postgres:5432/villasync?sslmode=disable
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  # Run-once: create the NOSUPERUSER + NOBYPASSRLS app role after the schema exists, so
+  # api connects without the RLS-bypassing owner. Owner (villasync) runs it -> default privileges
+  # cover future tables. psql vars escape user/password safely; nothing is logged.
+  app-role:
+    image: postgres:16-alpine
+    container_name: villasync-app-role
+    restart: "no"
+    environment:
+      PGHOST: postgres
+      PGUSER: villasync
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      PGDATABASE: villasync
+      APP_DB_USER: villasync_app
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:?pass --env-file .env}
+    entrypoint: ["sh", "/scripts/create_app_role.sh"]
+    volumes:
+      - ./scripts:/scripts:ro
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+  api:
+    image: villasync/api:latest
+    build:
+      context: ..
+      dockerfile: backend/Dockerfile
+    container_name: villasync-api
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 512m
+    # Explicit allow-list, NOT `env_file: ../.env`: that file also holds POSTGRES_PASSWORD
+    # (the RLS-bypassing owner), which must never sit in the api process. api gets only what it
+    # reads. An empty value equals unset for every reader,
+    # so an optional variable may stay out of .env. A NEW api variable must be added here too, or
+    # the container never sees it.
+    environment:
+      APP_ENV: ${APP_ENV:-prod}
+      LISTEN_ADDR: ":8080"
+      METRICS_ADDR: "0.0.0.0:9091" # scraped only on the internal network (not published)
+      # Non-superuser app role: RLS is enforced. `migrate` alone uses the owner `villasync`.
+      DATABASE_URL: postgres://villasync_app:${APP_DB_PASSWORD}@postgres:5432/villasync?sslmode=disable
+      REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379/0
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-}
+      TRUSTED_PROXY_CIDRS: ${TRUSTED_PROXY_CIDRS:-}
+      AUTH_JWT_PUBLIC_KEYS: ${AUTH_JWT_PUBLIC_KEYS:-}
+      AUTH_JWT_SIGNING_KEY: ${AUTH_JWT_SIGNING_KEY:-}
+      CCCD_ENC_KEY: ${CCCD_ENC_KEY:-}
+      CCCD_HMAC_KEY: ${CCCD_HMAC_KEY:-}
+      CCCD_KEY_VERSION: ${CCCD_KEY_VERSION:-}
+      CCCD_ENC_KEY_NEXT: ${CCCD_ENC_KEY_NEXT:-}
+      CCCD_HMAC_KEY_NEXT: ${CCCD_HMAC_KEY_NEXT:-}
+      CCCD_KEY_VERSION_NEXT: ${CCCD_KEY_VERSION_NEXT:-}
+      PAYMENT_KEY_ENC_KEY: ${PAYMENT_KEY_ENC_KEY:-}
+      ZALO_APP_ID: ${ZALO_APP_ID:-}
+      ZALO_APP_SECRET: ${ZALO_APP_SECRET:-}
+      ZALO_GRAPH_BASE_URL: ${ZALO_GRAPH_BASE_URL:-}
+      ZALO_OAUTH_BASE_URL: ${ZALO_OAUTH_BASE_URL:-}
+      ADMIN_BASE_URL: ${ADMIN_BASE_URL:-}
+      TRUSTSTAY_SIGNING_KEY: ${TRUSTSTAY_SIGNING_KEY:-}
+      TRUSTSTAY_PUBLIC_KEYS: ${TRUSTSTAY_PUBLIC_KEYS:-}
+      TRUSTSTAY_PUBLIC_BASE_URL: ${TRUSTSTAY_PUBLIC_BASE_URL:-}
+      # Unset/false = an authentic PayOS webhook outside the 5' window is processed with a
+      # warning + metric; true = it is refused (401). Settle after the PayOS sandbox run.
+      WEBHOOK_STRICT_TIME: ${WEBHOOK_STRICT_TIME:-}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+      app-role:
+        condition: service_completed_successfully
+
+  admin:
+    image: villasync/admin:latest
+    build:
+      context: ../frontend
+      dockerfile: apps/host-admin/Dockerfile
+      args:
+        API_ORIGIN: http://api:8080 # server-side rewrites inside the compose network
+        NEXT_PUBLIC_DISABLE_DEV_TOKEN: ${NEXT_PUBLIC_DISABLE_DEV_TOKEN:-true}
+    container_name: villasync-admin
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 512m
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      start_period: 15s
+      retries: 3
+    depends_on:
+      - api
+
+  # Ops tools (profile "ops": never started by `up`, only by an explicit `run`). Both need the OWNER
+  # connection, and compose must be the one to build that DSN: POSTGRES_PASSWORD lives only in the
+  # --env-file, so a `-e DATABASE_URL="...${POSTGRES_PASSWORD}..."` typed in a shell expands to an
+  # empty password. Nothing secret ends up on a command line this way either.
+  #   docker compose -f infra/docker-compose.homelab.yml --env-file .env run --rm hostctl \
+  #     add-host -name "Villa X" -email host@example.vn -user-id <zalo id>
+  #   docker compose -f infra/docker-compose.homelab.yml --env-file .env run --rm cccdrotate \
+  #     -from-version v1 -to-version v2
+  hostctl:
+    image: villasync/api:latest
+    profiles: ["ops"]
+    restart: "no"
+    entrypoint: ["/hostctl"]
+    environment:
+      DATABASE_URL: postgres://villasync:${POSTGRES_PASSWORD}@postgres:5432/villasync?sslmode=disable
+      # add-payos-channel wraps the checksum key with the key the api unwraps it with. The checksum
+      # key itself comes on stdin: `... run --rm -T hostctl add-payos-channel -host-id 1 < keyfile`.
+      PAYMENT_KEY_ENC_KEY: ${PAYMENT_KEY_ENC_KEY:-}
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+  # TEST TOOL, never part of a real deployment: signs ONE PayOS-shaped webhook with the
+  # checksum key given on stdin and posts it to the api. It has no database access and no secret
+  # in its environment. It refuses to start unless APP_ENV is dev or staging (unset = prod here),
+  # and refuses any target other than loopback or api:8080.
+  #   docker compose ... run --rm -T payossim -url http://api:8080/webhooks/payos/<token> \
+  #     -amount 360000 -description "VS7K2M9QPA" -account <stk> < checksum-key-file
+  payossim:
+    image: villasync/api:latest
+    profiles: ["ops"]
+    restart: "no"
+    entrypoint: ["/payossim"]
+    environment:
+      APP_ENV: ${APP_ENV:-prod}
+    depends_on:
+      api:
+        condition: service_healthy
+
+  # Re-encrypts every booking, so it reads across tenants: owner DSN (villasync_app is RLS-scoped and
+  # would see nothing). Keys come from the same .env as api, including CCCD_ENC_KEY_NEXT, but as an
+  # allow-list of the four it reads (cmd/cccdrotate/main.go), not `env_file`: the tool has no use
+  # for the JWT, Zalo or PayOS secrets. An unset key reaches it empty and it refuses to start.
+  cccdrotate:
+    image: villasync/api:latest
+    profiles: ["ops"]
+    restart: "no"
+    entrypoint: ["/cccdrotate"]
+    environment:
+      DATABASE_URL: postgres://villasync:${POSTGRES_PASSWORD}@postgres:5432/villasync?sslmode=disable
+      CCCD_ENC_KEY: ${CCCD_ENC_KEY:-}
+      CCCD_HMAC_KEY: ${CCCD_HMAC_KEY:-}
+      CCCD_ENC_KEY_NEXT: ${CCCD_ENC_KEY_NEXT:-}
+      CCCD_HMAC_KEY_NEXT: ${CCCD_HMAC_KEY_NEXT:-}
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+  cloudflared:
+    # Pinned: never `latest`, so an upstream release cannot change the Tunnel under us.
+    # Bump CLOUDFLARED_TAG in .env after reading the release notes (and before the pilot).
+    image: cloudflare/cloudflared:${CLOUDFLARED_TAG:-2026.9.0}
+    container_name: villasync-cloudflared
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 256m
+    command: tunnel --config /etc/cloudflared/config.yml run
+    volumes:
+      - ./cloudflared:/etc/cloudflared:ro # config.yml + <TUNNEL_ID>.json (gitignored)
+    depends_on:
+      - admin
+      - api
+
+  # Observability: opt-in via `--profile observability`, never started by default (keeps RAM
+  # free on the home-lab). Prometheus scrapes api:9091 over the compose network; neither it nor
+  # Grafana is exposed past loopback, so /metrics never reaches the Tunnel. Reach Grafana with an
+  # SSH tunnel to the home-lab: `ssh -L 3001:127.0.0.1:3001 <host>` then http://localhost:3001.
+  prometheus:
+    image: prom/prometheus:v2.53.3
+    container_name: villasync-prometheus
+    profiles: ["observability"]
+    restart: unless-stopped
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.retention.time=15d
+    volumes:
+      - ./observability:/etc/prometheus:ro
+      - prometheus_data:/prometheus
+    ports:
+      - "127.0.0.1:9090:9090" # loopback only (SSH-tunnel to view); not published to the Tunnel
+    depends_on:
+      - api
+
+  grafana:
+    image: grafana/grafana:11.4.0
+    container_name: villasync-grafana
+    profiles: ["observability"]
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    entrypoint:
+      - /bin/sh
+      - -ec
+      - 'test -n "$$GF_SECURITY_ADMIN_PASSWORD" || { echo "GRAFANA_ADMIN_PASSWORD must be set in .env" >&2; exit 1; }; exec /run.sh'
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+    volumes:
+      - ./observability/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./observability/grafana_villasync.json:/var/lib/grafana/dashboards/villasync.json:ro
+      - grafana_data:/var/lib/grafana
+    ports:
+      - "127.0.0.1:3001:3000" # loopback only (SSH-tunnel to view)
+    depends_on:
+      - prometheus
+
+  # Opt-in like the observability profile: the image is not built by this repo, so leaving it in
+  # the default set makes a bare `docker compose up -d` fail on an unpullable tag. The pilot does
+  # not need OCR at all — the CCCD QR is decoded on the device (WASM).
+  gpu-worker:
+    image: villasync/rx570-worker:latest
+    container_name: villasync-gpu-worker
+    profiles: ["gpu"]
+    restart: unless-stopped
+    devices:
+      - /dev/dri:/dev/dri
+    volumes:
+      - type: tmpfs
+        target: /tmp/ocr-frames
+        tmpfs:
+          size: 512M
+    environment:
+      VULKAN_DEVICE: AMD RX570
+      PADDLEOCR_MODEL_DIR: /models
+      WORKER_PORT: "8090"
+    depends_on:
+      redis:
+        condition: service_healthy
+
+volumes:
+  postgres_data:
+  redis_data:
+  prometheus_data:
+  grafana_data:
