@@ -9,9 +9,9 @@
 ## Đang làm gì
 - **Phase:** Tuần 1 — Khóa lõi **XONG** ([04_roadmap](04_roadmap_6weeks.md)). Toàn backend: `golangci-lint` 0 issues + `go test -race ./...` xanh.
 - **Phase:** Tuần 2 — Bảo mật dữ liệu **XONG**. Backend lint 0 + `go test -race` xanh (RLS test chạy PG thật); frontend `tsc` 0 + vitest xanh.
-- **Phase:** Tuần 3 — Thanh toán VietQR phi lưu ký **XONG** (3/3). Backend lint 0 + `go test -race` xanh, 164 PASS, 0 SKIP. API tạo hold `POST /api/holds` + `Idempotency-Key` + báo giá cọc phía server (migration 006) xong.
+- **Phase:** Tuần 3 — Thanh toán VietQR phi lưu ký **XONG** (3/3). Backend lint 0 + `go test -race` xanh, 167 PASS, 0 SKIP. API tạo hold `POST /api/holds` + `Idempotency-Key` + báo giá cọc phía server (006) + FK tổng hợp tenant (007) xong.
 - **DOING:** (chưa bắt đầu) Tuần 4 — Giao diện CTV + Host.
-- **NEXT:** User kiểm PayOS sandbox (05 §1a D3 + webhook test `confirmWebhook` vs cửa sổ 5') -> chốt nguồn QR. Sau đó Tuần 4 ([04_roadmap](04_roadmap_6weeks.md)); nợ: auth CTV -> host (API hold đang dùng `tenant.HostIDFromContext`); API Host nhập giá/override (Tuần 4 admin); FK tổng hợp `(property_id, host_id)` cho `hold_locks`/`bookings` như bảng giá. Plan Tuần 3: [05_week3_payment_plan.md](05_week3_payment_plan.md). Nợ T2: auth middleware gắn `tenant.WithHostID`; build WASM QR decoder thật.
+- **NEXT:** User kiểm PayOS sandbox (05 §1a D3 + webhook test `confirmWebhook` vs cửa sổ 5') -> chốt nguồn QR. Sau đó Tuần 4 ([04_roadmap](04_roadmap_6weeks.md)); nợ: auth CTV -> host (API hold đang dùng `tenant.HostIDFromContext`); API Host nhập giá/override (Tuần 4 admin). Plan Tuần 3: [05_week3_payment_plan.md](05_week3_payment_plan.md). Nợ T2: auth middleware gắn `tenant.WithHostID`; build WASM QR decoder thật.
 
 ## Checklist (cập nhật cuối mỗi task)
 ### Tuần 1 — Khóa lõi
@@ -76,6 +76,9 @@
 - 2026-10-26: Migration 006 (H1-H5 user duyệt): `property_pricing` (giá/phòng/đêm thường + cuối tuần = đêm T6/T7, `deposit_percent`) + `property_rate_overrides` (theo ngày, ưu tiên nhất), FORCE RLS; giá ≤ 1e9 -> tổng ≤ 13 chữ số. `hold_locks.total_amount`.
 - 2026-10-26: Cọc do server tính: `ceil(total × % / 100)` làm tròn lên 1.000 VND, không vượt total. Body gửi `depositAmount` -> 400. Chưa có giá -> 409 `pricing_not_configured` (trước Redis). Hash `Idempotency-Key` bỏ deposit.
 - 2026-10-26: FK tổng hợp `(property_id, host_id) -> properties(id, host_id)` cho bảng giá: RLS WITH CHECK chỉ chứng minh host_id = người gọi, FK chứng minh property thuộc host đó (chặn Host A định giá property Host B).
+
+- 2026-10-26: Migration 007 (I1-I2 user duyệt): FK tổng hợp `bookings(property_id, host_id)`, `hold_locks(property_id, host_id)`, `hold_locks(booking_id, host_id) -> bookings(id, host_id)`; FK đơn cũ xóa theo tra `pg_constraint`.
+- 2026-10-26: Thêm FK có validate trên bảng FORCE RLS: owner chạy join validate BỊ RLS lọc (và `app.current_host_id` chưa set -> lỗi). Set host giả = chỉ validate 1 host -> SAI. Cách đúng: `NO FORCE` -> ADD FK -> `FORCE` lại trong CÙNG txn (DDL giữ ACCESS EXCLUSIVE tới COMMIT). Test: dữ liệu chéo host cũ -> 007 abort `23503`, FORCE còn nguyên. Áp dụng cho mọi migration FK sau này.
 
 ## Câu hỏi mở / chờ quyết
 - Prod: app kết nối bằng role nào? Phải NOSUPERUSER + NOBYPASSRLS (owner OK nhờ FORCE).
