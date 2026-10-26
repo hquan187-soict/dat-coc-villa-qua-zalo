@@ -86,6 +86,7 @@ func (hc *hcHarness) expectAccount(found bool) {
 }
 
 // expectInsert: one INSERT ... ON CONFLICT (payment_ref) DO NOTHING; id 0 = ref collision.
+// No Idempotency-Key header -> client key and request hash are NULL.
 func (hc *hcHarness) expectInsert(id int64) *pgxmock.ExpectedQuery {
 	rows := pgxmock.NewRows([]string{"id"})
 	if id > 0 {
@@ -94,7 +95,7 @@ func (hc *hcHarness) expectInsert(id int64) *pgxmock.ExpectedQuery {
 	return hc.mock.ExpectQuery(regexp.QuoteMeta(insertHoldSQL)).
 		WithArgs(int64(101), int64(1), int64(0b11), "2026-10-30", "2026-11-01",
 			hcNow.Add(holdlock.SoftTTL), hcNow.Add(holdlock.HardTTL),
-			pgxmock.AnyArg(), "Guest A", pgxmock.AnyArg(), int64(500000)).
+			pgxmock.AnyArg(), "Guest A", pgxmock.AnyArg(), int64(500000), nil, nil).
 		WillReturnRows(rows)
 }
 

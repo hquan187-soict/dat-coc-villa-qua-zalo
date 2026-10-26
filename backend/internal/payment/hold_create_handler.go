@@ -40,6 +40,11 @@ func (h *HoldCreateHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		h.reject(w, r, 0, http.StatusUnauthorized, "unauthorized")
 		return
 	}
+	clientKey := r.Header.Get(IdempotencyKeyHeader)
+	if clientKey != "" && !validClientKey(clientKey) {
+		h.reject(w, r, 0, http.StatusBadRequest, "invalid_idempotency_key")
+		return
+	}
 	var req createHoldRequest
 	if reqErr := httpjson.DecodeStrict(w, r, maxCreateHoldBody, &req); reqErr != nil {
 		h.reject(w, r, 0, reqErr.Status, reqErr.Code)
@@ -52,8 +57,14 @@ func (h *HoldCreateHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	hold, err := CreateHold(r.Context(), h.db, h.locker, h.rnd, hostID, p, now)
+	hold, replayed, err := CreateHold(r.Context(), h.db, h.locker, h.rnd, hostID, p, clientKey, now)
 	switch {
+	case errors.Is(err, ErrIdempotencyKeyReused):
+		h.reject(w, r, p.PropertyID, http.StatusUnprocessableEntity, "idempotency_key_reused")
+		return
+	case errors.Is(err, ErrHoldNotPayable):
+		h.reject(w, r, p.PropertyID, http.StatusConflict, "hold_not_payable")
+		return
 	case errors.Is(err, ErrPropertyNotFound):
 		h.reject(w, r, p.PropertyID, http.StatusNotFound, "property_not_found")
 		return
@@ -73,7 +84,10 @@ func (h *HoldCreateHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	h.log.InfoContext(r.Context(), "hold created", "property_id", p.PropertyID, "hold_id", hold.HoldID,
-		"status", http.StatusCreated)
+		"status", http.StatusCreated, "replayed", replayed)
+	if replayed {
+		w.Header().Set(idempotentReplayedHeader, "true")
+	}
 	h.write(w, r, http.StatusCreated, holdPaymentQRResponse(hold))
 }
 

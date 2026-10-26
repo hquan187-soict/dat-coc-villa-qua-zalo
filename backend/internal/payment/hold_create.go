@@ -32,8 +32,9 @@ const (
 const selectPropertyMasksSQL = `SELECT allowed_mask, occupied_mask FROM properties WHERE id = $1`
 
 // ON CONFLICT on payment_ref only: a 40-bit ref collision returns no row -> retry with a new ref
-// in the same txn (a raised unique_violation would abort it).
-const insertHoldSQL = `INSERT INTO hold_locks (property_id, host_id, room_mask, check_in, check_out, soft_expires_at, hard_expires_at, idempotency_key, guest_name, payment_ref, required_amount) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) ON CONFLICT (payment_ref) DO NOTHING RETURNING id`
+// in the same txn (a raised unique_violation would abort it). $12/$13 = client key + request
+// hash, NULL without an Idempotency-Key header.
+const insertHoldSQL = `INSERT INTO hold_locks (property_id, host_id, room_mask, check_in, check_out, soft_expires_at, hard_expires_at, idempotency_key, guest_name, payment_ref, required_amount, client_idempotency_key, request_hash) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) ON CONFLICT (payment_ref) DO NOTHING RETURNING id`
 
 // HoldLocker is satisfied by *holdlock.DualTTLLocker.
 type HoldLocker interface {
@@ -41,14 +42,19 @@ type HoldLocker interface {
 	HoldReleaser
 }
 
-// CreateHold, in one Host txn: property (RLS) + availability -> verified account -> Redis
-// Acquire (Lua, all nights) -> INSERT hold with a fresh payment ref -> deposit VietQR.
+// CreateHold, in one Host txn: [clientKey: advisory lock + replay an existing hold] ->
+// property (RLS) + availability -> verified account -> Redis Acquire (Lua, all nights) ->
+// INSERT hold with a fresh payment ref -> deposit VietQR. replayed=true means no new hold.
 // Any failure after Acquire releases the Redis hold; release errors are joined, not dropped.
 func CreateHold(ctx context.Context, db tenant.TxBeginner, locker HoldLocker, rnd io.Reader,
-	hostID int64, p HoldParams, now time.Time) (out HoldPaymentQR, err error) {
+	hostID int64, p HoldParams, clientKey string, now time.Time) (out HoldPaymentQR, replayed bool, err error) {
 	idem, err := randomHex(rnd, idempotencyKeyBytes)
 	if err != nil {
-		return HoldPaymentQR{}, err
+		return HoldPaymentQR{}, false, err
+	}
+	var keyArg, hashArg any // NULL unless the client sent an Idempotency-Key
+	if clientKey != "" {
+		keyArg, hashArg = clientKey, holdRequestHash(p)
 	}
 	acquired := false
 	defer func() {
@@ -64,6 +70,17 @@ func CreateHold(ctx context.Context, db tenant.TxBeginner, locker HoldLocker, rn
 
 	out = HoldPaymentQR{Amount: p.DepositAmount, SoftExpiresAt: now.Add(holdlock.SoftTTL), HardExpiresAt: now.Add(holdlock.HardTTL)}
 	err = tenant.WithHostTx(ctx, db, hostID, func(ctx context.Context, tx pgx.Tx) error {
+		if clientKey != "" {
+			prior, found, err := lookupKeyedHold(ctx, tx, hostID, clientKey)
+			if err != nil {
+				return err
+			}
+			if found {
+				replayed = true
+				out, err = replayHold(ctx, tx, p, prior, now)
+				return err
+			}
+		}
 		if err := checkRoomsSellable(ctx, tx, p); err != nil {
 			return err
 		}
@@ -75,7 +92,7 @@ func CreateHold(ctx context.Context, db tenant.TxBeginner, locker HoldLocker, rn
 			return err
 		}
 		acquired = true
-		if out.HoldID, out.PaymentRef, err = insertHold(ctx, tx, rnd, hostID, p, idem, out); err != nil {
+		if out.HoldID, out.PaymentRef, err = insertHold(ctx, tx, rnd, hostID, p, idem, out, keyArg, hashArg); err != nil {
 			return err
 		}
 		qr.Amount, qr.Ref = p.DepositAmount, out.PaymentRef
@@ -85,9 +102,9 @@ func CreateHold(ctx context.Context, db tenant.TxBeginner, locker HoldLocker, rn
 		return nil
 	})
 	if err != nil {
-		return HoldPaymentQR{}, err
+		return HoldPaymentQR{}, false, err
 	}
-	return out, nil
+	return out, replayed, nil
 }
 
 func checkRoomsSellable(ctx context.Context, tx pgx.Tx, p HoldParams) error {
@@ -106,7 +123,8 @@ func checkRoomsSellable(ctx context.Context, tx pgx.Tx, p HoldParams) error {
 	return nil
 }
 
-func insertHold(ctx context.Context, tx pgx.Tx, rnd io.Reader, hostID int64, p HoldParams, idem string, ttl HoldPaymentQR) (int64, string, error) {
+func insertHold(ctx context.Context, tx pgx.Tx, rnd io.Reader, hostID int64, p HoldParams, idem string,
+	ttl HoldPaymentQR, keyArg, hashArg any) (int64, string, error) {
 	for range paymentRefAttempts {
 		ref, err := NewPaymentRef(rnd)
 		if err != nil {
@@ -114,7 +132,7 @@ func insertHold(ctx context.Context, tx pgx.Tx, rnd io.Reader, hostID int64, p H
 		}
 		var id int64
 		err = tx.QueryRow(ctx, insertHoldSQL, p.PropertyID, hostID, int64(p.RoomMask), p.CheckIn, p.CheckOut,
-			ttl.SoftExpiresAt, ttl.HardExpiresAt, idem, p.GuestName, ref, p.DepositAmount).Scan(&id)
+			ttl.SoftExpiresAt, ttl.HardExpiresAt, idem, p.GuestName, ref, p.DepositAmount, keyArg, hashArg).Scan(&id)
 		if errors.Is(err, pgx.ErrNoRows) {
 			continue
 		}
