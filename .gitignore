@@ -1,0 +1,41 @@
+# Secrets and local configuration
+.env
+.env.*
+!.env.example
+*.key
+infra/cloudflared/*.json
+
+# Workspace settings
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db
+
+# Local notes (only README is published)
+*.md
+!/README.md
+
+# Dependencies and build outputs
+node_modules/
+vendor/
+__pycache__/
+backend/bin/
+/backend/api
+frontend/.next/
+frontend/out/
+frontend/wasm/pkg/
+frontend/apps/*/dist/
+frontend/apps/*/www/
+frontend/apps/ctv-miniapp/app-config.json
+frontend/apps/*/.next/
+frontend/apps/*/next-env.d.ts
+
+# Test results and logs
+coverage/
+*.coverprofile
+frontend/apps/*/test-results/
+frontend/apps/*/playwright-report/
+scripts/dev/out/

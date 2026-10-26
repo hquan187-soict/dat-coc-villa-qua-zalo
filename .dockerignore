@@ -1,0 +1,14 @@
+# Repo-root build context (backend/Dockerfile). Keep backend/ + infra/migrations only.
+.git
+.github
+docs
+frontend
+**/node_modules
+**/*.env
+**/.env*
+!**/.env.example
+*.log
+backend/**/*_test.go
+scripts
+infra/observability
+infra/scripts
