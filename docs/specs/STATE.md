@@ -9,7 +9,7 @@
 ## Đang làm gì
 - **Phase:** Tuần 1 — Khóa lõi **XONG** ([04_roadmap](04_roadmap_6weeks.md)). Toàn backend: `golangci-lint` 0 issues + `go test -race ./...` xanh.
 - **Phase:** Tuần 2 — Bảo mật dữ liệu **XONG**. Backend lint 0 + `go test -race` xanh (RLS test chạy PG thật); frontend `tsc` 0 + vitest xanh.
-- **Phase:** Tuần 3 — Thanh toán VietQR phi lưu ký **XONG** (3/3). Backend lint 0 + `go test -race` xanh, 142 PASS, 0 SKIP.
+- **Phase:** Tuần 3 — Thanh toán VietQR phi lưu ký **XONG** (3/3). Backend lint 0 + `go test -race` xanh, 143 PASS, 0 SKIP.
 - **DOING:** (chưa bắt đầu) Tuần 4 — Giao diện CTV + Host.
 - **NEXT:** User kiểm PayOS sandbox (05 §1a D3 + webhook test `confirmWebhook` vs cửa sổ 5') -> chốt nguồn QR. Sau đó Tuần 4 ([04_roadmap](04_roadmap_6weeks.md)); nợ: API tạo hold (dùng `NewPaymentRef`, ghi `hold_locks`). Plan Tuần 3: [05_week3_payment_plan.md](05_week3_payment_plan.md). Nợ T2: auth middleware gắn `tenant.WithHostID`; build WASM QR decoder thật.
 
@@ -62,7 +62,8 @@
 - 2026-10-26: Migration 004 NOT NULL trên `hold_locks` -> deploy khi bảng trống (hold sống ≤ 18').
 
 - 2026-10-26: Body JSON strict dùng chung `httpjson.DecodeStrict` (tách từ checkin; test checkin cũ không đổi, vẫn xanh).
-- 2026-10-26: `POST /api/holds/{id}/payment-qr` body `{bankAccountId?}`: chỉ CHỌN trong STK Host đã verify (RLS + `verified_at IS NOT NULL`); field lạ -> 400. Cấp QR khi `ACTIVE` + `now ≤ hard_expires_at` + còn thiếu > 0, ngược lại 409.
+- 2026-10-26: `POST /api/holds/{id}/payment-qr` body `{bankAccountId?}`: chỉ CHỌN trong STK Host đã verify (RLS + `verified_at IS NOT NULL`); field lạ -> 400. Cấp QR khi `ACTIVE` + còn thiếu > 0 + trước soft TTL, ngược lại 409.
+- 2026-10-26: (user chốt) Chặn cấp QR từ mốc soft TTL 15' (`now < soft_expires_at`); 3' grace tới hard TTL chỉ để nhận webhook trễ. Response thêm `softExpiresAt` cho countdown UI.
 - 2026-10-26: `NewPaymentRef`: 5 byte `crypto/rand` = 8 ký hiệu 5-bit Crockford, không modulo bias.
 
 ## Câu hỏi mở / chờ quyết
@@ -71,5 +72,4 @@
 - WASM QR decoder: zxing-wasm hay tự build (Rust/zbar)? Interface `PixelDecoder<string>` đã sẵn.
 - Xoay key CCCD (rotation): AAD `v1` sẵn chỗ cho version; chưa có re-encrypt job.
 - PayOS chỉ bắn webhook cho payment link? (05 §1a D3) -> quyết nguồn QR trước Task 3. PayOS gửi webhook test lúc `confirmWebhook` có `transactionDateTime` cũ -> bị 401 bởi cửa sổ 5'? cần thử sandbox.
-- Cấp QR sau soft TTL (15') nhưng trước hard TTL (18') -> hiện cho phép; muốn chặn theo `soft_expires_at` không?
 - Khóa coarse (cả villa/đêm) cho MVP hay fine (room_mask) ngay? -> hiện chọn fine.

@@ -27,6 +27,7 @@ type holdPaymentQRResponse struct {
 	PaymentRef    string    `json:"paymentRef"`
 	Amount        int64     `json:"amount"`
 	QR            string    `json:"qr"`
+	SoftExpiresAt time.Time `json:"softExpiresAt"`
 	HardExpiresAt time.Time `json:"hardExpiresAt"`
 }
 

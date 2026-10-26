@@ -18,7 +18,7 @@ var (
 )
 
 // Both reads run under RLS: another Host's hold or account is simply invisible.
-const selectPayableHoldSQL = `SELECT payment_ref, status, required_amount, received_amount, hard_expires_at FROM hold_locks WHERE id = $1`
+const selectPayableHoldSQL = `SELECT payment_ref, status, required_amount, received_amount, soft_expires_at, hard_expires_at FROM hold_locks WHERE id = $1`
 
 // $1 = 0 -> most recently verified account; otherwise that account, and only if verified.
 const selectVerifiedBankAccountSQL = `SELECT bank_bin, account_no FROM host_bank_accounts WHERE verified_at IS NOT NULL AND ($1::BIGINT = 0 OR id = $1) ORDER BY verified_at DESC, id DESC LIMIT 1`
@@ -29,19 +29,22 @@ type HoldPaymentQR struct {
 	PaymentRef    string
 	Amount        int64
 	QR            string
+	SoftExpiresAt time.Time // UI countdown end = last moment a QR is issued
 	HardExpiresAt time.Time
 }
 
 // BuildHoldPaymentQR reads the hold + a VERIFIED Host account inside tenant.WithHostTx and
-// renders a VietQR for required - received. Account data never comes from the caller
-// (non-custodial, Decree 52/2024): bankAccountID only selects among the Host's verified rows.
+// renders a VietQR for required - received. No QR after soft TTL (15'): the 3' hard-TTL grace
+// only absorbs late bank webhooks, a transfer started then would be LATE_PAYMENT.
+// Account data never comes from the caller (non-custodial, Decree 52/2024):
+// bankAccountID only selects among the Host's verified rows.
 func BuildHoldPaymentQR(ctx context.Context, db tenant.TxBeginner, hostID, holdID, bankAccountID int64, now time.Time) (HoldPaymentQR, error) {
 	out := HoldPaymentQR{HoldID: holdID}
 	err := tenant.WithHostTx(ctx, db, hostID, func(ctx context.Context, tx pgx.Tx) error {
 		var status string
 		var required, received int64
 		err := tx.QueryRow(ctx, selectPayableHoldSQL, holdID).
-			Scan(&out.PaymentRef, &status, &required, &received, &out.HardExpiresAt)
+			Scan(&out.PaymentRef, &status, &required, &received, &out.SoftExpiresAt, &out.HardExpiresAt)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrHoldNotFound
 		}
@@ -49,7 +52,7 @@ func BuildHoldPaymentQR(ctx context.Context, db tenant.TxBeginner, hostID, holdI
 			return fmt.Errorf("select hold: %w", err)
 		}
 		out.Amount = required - received
-		if status != holdStatusActive || now.After(out.HardExpiresAt) || out.Amount <= 0 {
+		if status != holdStatusActive || !now.Before(out.SoftExpiresAt) || out.Amount <= 0 {
 			return ErrHoldNotPayable
 		}
 

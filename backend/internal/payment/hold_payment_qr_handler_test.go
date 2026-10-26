@@ -55,12 +55,14 @@ func (q *qrHarness) do(t *testing.T, host int64, contentType, body string) (int,
 	return rec.Code, resp
 }
 
-func (q *qrHarness) expectHold(status string, received int64, hardExpires time.Time) {
+// expectHold returns a hold whose soft TTL (UI countdown, QR cut-off) ends at softExpires;
+// hard TTL = soft + 3' grace for late bank webhooks.
+func (q *qrHarness) expectHold(status string, received int64, softExpires time.Time) {
 	q.mock.ExpectBegin()
 	q.mock.ExpectExec(regexp.QuoteMeta(tenant.SetHostSQL)).WithArgs("7").WillReturnResult(pgxmock.NewResult("SELECT", 1))
 	q.mock.ExpectQuery(regexp.QuoteMeta(selectPayableHoldSQL)).WithArgs(int64(55)).
-		WillReturnRows(pgxmock.NewRows([]string{"payment_ref", "status", "required_amount", "received_amount", "hard_expires_at"}).
-			AddRow(whRef, status, int64(500000), received, hardExpires))
+		WillReturnRows(pgxmock.NewRows([]string{"payment_ref", "status", "required_amount", "received_amount", "soft_expires_at", "hard_expires_at"}).
+			AddRow(whRef, status, int64(500000), received, softExpires, softExpires.Add(3*time.Minute)))
 }
 
 func (q *qrHarness) verify(t *testing.T) {
@@ -79,7 +81,8 @@ func TestHoldPaymentQR_Remainder(t *testing.T) {
 	q.mock.ExpectCommit()
 
 	code, resp := q.do(t, 7, "application/json", `{}`)
-	if code != http.StatusOK || resp["amount"] != float64(200000) || resp["paymentRef"] != whRef {
+	if code != http.StatusOK || resp["amount"] != float64(200000) || resp["paymentRef"] != whRef ||
+		resp["softExpiresAt"] != qrNow.Add(5*time.Minute).Format(time.RFC3339) {
 		t.Fatalf("got %d %v", code, resp)
 	}
 	qr, _ := resp["qr"].(string)
@@ -124,15 +127,18 @@ func TestHoldPaymentQR_NotPayable(t *testing.T) {
 	cases := map[string]struct {
 		status   string
 		received int64
-		hard     time.Time
+		soft     time.Time
 	}{
-		"confirmed":      {"CONFIRMED", 500000, qrNow.Add(time.Minute)},
-		"past hard TTL":  {"ACTIVE", 300000, qrNow.Add(-time.Second)},
+		"confirmed": {"CONFIRMED", 500000, qrNow.Add(time.Minute)},
+		// After the 15' countdown no new QR, even inside the 3' webhook grace: a transfer
+		// started now would land after hard TTL -> LATE_PAYMENT.
+		"past soft TTL":  {"ACTIVE", 300000, qrNow.Add(-time.Second)},
+		"past hard TTL":  {"ACTIVE", 300000, qrNow.Add(-3*time.Minute - time.Second)},
 		"nothing to pay": {"ACTIVE", 500000, qrNow.Add(time.Minute)},
 	}
 	for name, c := range cases {
 		q := newQRHarness(t)
-		q.expectHold(c.status, c.received, c.hard)
+		q.expectHold(c.status, c.received, c.soft)
 		q.mock.ExpectRollback()
 		if code, resp := q.do(t, 7, "application/json", `{}`); code != http.StatusConflict || resp["error"] != "hold_not_payable" {
 			t.Errorf("%s: got %d %v, want 409 hold_not_payable", name, code, resp)

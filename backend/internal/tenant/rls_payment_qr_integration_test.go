@@ -147,3 +147,21 @@ func TestPaymentQR_OnlyVerifiedOwnAccount(t *testing.T) {
 		}
 	}
 }
+
+const expireSoftTTLSQL = `UPDATE hold_locks SET soft_expires_at = NOW() - interval '1 second' WHERE payment_ref = $1`
+
+// Countdown over (soft TTL) but hard TTL still running -> no new QR for this hold.
+func TestPaymentQR_AfterSoftTTL_Refused(t *testing.T) {
+	e := setupPaymentIT(t)
+	seedBankAccount(t, e, 1, "970436", "111111", true)
+	err := tenant.WithHostTx(context.Background(), e.pool, 1, func(ctx context.Context, tx pgx.Tx) error {
+		_, err := tx.Exec(ctx, expireSoftTTLSQL, itRef)
+		return err
+	})
+	if err != nil {
+		t.Fatalf("expire soft ttl: %v", err)
+	}
+	if code, resp := requestQR(t, e, `{}`); code != http.StatusConflict || resp["error"] != "hold_not_payable" {
+		t.Fatalf("qr after soft ttl: %d %v, want 409 hold_not_payable", code, resp)
+	}
+}
