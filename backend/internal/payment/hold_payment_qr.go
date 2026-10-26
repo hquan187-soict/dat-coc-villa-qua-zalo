@@ -1,0 +1,74 @@
+package payment
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+
+	"github.com/your-username/villasync-truststay/backend/internal/tenant"
+)
+
+var (
+	ErrHoldNotFound          = errors.New("hold not found for host")
+	ErrHoldNotPayable        = errors.New("hold is not awaiting payment")
+	ErrNoVerifiedBankAccount = errors.New("host has no matching verified bank account")
+)
+
+// Both reads run under RLS: another Host's hold or account is simply invisible.
+const selectPayableHoldSQL = `SELECT payment_ref, status, required_amount, received_amount, hard_expires_at FROM hold_locks WHERE id = $1`
+
+// $1 = 0 -> most recently verified account; otherwise that account, and only if verified.
+const selectVerifiedBankAccountSQL = `SELECT bank_bin, account_no FROM host_bank_accounts WHERE verified_at IS NOT NULL AND ($1::BIGINT = 0 OR id = $1) ORDER BY verified_at DESC, id DESC LIMIT 1`
+
+// HoldPaymentQR is the VietQR for what is still owed on a hold (full deposit or remainder).
+type HoldPaymentQR struct {
+	HoldID        int64
+	PaymentRef    string
+	Amount        int64
+	QR            string
+	HardExpiresAt time.Time
+}
+
+// BuildHoldPaymentQR reads the hold + a VERIFIED Host account inside tenant.WithHostTx and
+// renders a VietQR for required - received. Account data never comes from the caller
+// (non-custodial, Decree 52/2024): bankAccountID only selects among the Host's verified rows.
+func BuildHoldPaymentQR(ctx context.Context, db tenant.TxBeginner, hostID, holdID, bankAccountID int64, now time.Time) (HoldPaymentQR, error) {
+	out := HoldPaymentQR{HoldID: holdID}
+	err := tenant.WithHostTx(ctx, db, hostID, func(ctx context.Context, tx pgx.Tx) error {
+		var status string
+		var required, received int64
+		err := tx.QueryRow(ctx, selectPayableHoldSQL, holdID).
+			Scan(&out.PaymentRef, &status, &required, &received, &out.HardExpiresAt)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrHoldNotFound
+		}
+		if err != nil {
+			return fmt.Errorf("select hold: %w", err)
+		}
+		out.Amount = required - received
+		if status != holdStatusActive || now.After(out.HardExpiresAt) || out.Amount <= 0 {
+			return ErrHoldNotPayable
+		}
+
+		var p VietQRParams
+		err = tx.QueryRow(ctx, selectVerifiedBankAccountSQL, bankAccountID).Scan(&p.BankBIN, &p.AccountNo)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrNoVerifiedBankAccount
+		}
+		if err != nil {
+			return fmt.Errorf("select verified bank account: %w", err)
+		}
+		p.Amount, p.Ref = out.Amount, out.PaymentRef
+		if out.QR, err = BuildVietQR(p); err != nil {
+			return fmt.Errorf("build vietqr: %w", err)
+		}
+		return nil
+	})
+	if err != nil {
+		return HoldPaymentQR{}, err
+	}
+	return out, nil
+}
