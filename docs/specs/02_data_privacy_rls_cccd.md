@@ -33,7 +33,7 @@ camera frame (RAM) ──► decode QR/MRZ (WASM) ──► {12 số CCCD, họ 
 
 Code frontend đã có: [`cccd_qr_decoder.ts`](../../frontend/src/features/zero-image-checkin/cccd_qr_decoder.ts), [`ram_frame_wiper.ts`](../../frontend/src/features/zero-image-checkin/ram_frame_wiper.ts). Kiểm: `fill(0)` phải nằm trong `finally` để chạy cả khi decode throw.
 
-## 3. CCCD at-rest — AES-256-GCM + blind index (chưa code)
+## 3. CCCD at-rest — AES-256-GCM + blind index
 
 Schema đã có [`id_number_enc BYTEA, id_number_hmac BYTEA`](../../infra/migrations/001_init_bitmask_rls.sql#L39).
 
@@ -42,7 +42,8 @@ Schema đã có [`id_number_enc BYTEA, id_number_hmac BYTEA`](../../infra/migrat
 | `id_number_enc` | lưu số CCCD mã hóa | AES-256-GCM (nonce ngẫu nhiên / bản ghi) |
 | `id_number_hmac` | blind index để tra cứu không giải mã | HMAC-SHA256(key2, cccd) |
 
-- Key từ env/KMS, **không hardcode**, không log.
+- Đã code: [`cccdvault`](../../backend/internal/cccdvault/) — blob `nonce(12)‖ciphertext‖tag(16)`, AAD `villasync:cccd:v1`; [`guest.FindBookingIDsByIDHMAC`](../../backend/internal/guest/guest_hmac_lookup.go) chạy trong `tenant.WithHostTx`; index [migration 003](../../infra/migrations/003_bookings_id_hmac_index.sql).
+- Key từ env/KMS (`CCCD_ENC_KEY`, `CCCD_HMAC_KEY`, base64 32 byte, phải khác nhau), **không hardcode**, không log.
 - Tra khách cũ: tính `hmac` rồi `WHERE id_number_hmac = $1` (không giải mã hàng loạt).
 - GCM auth tag chống sửa đổi ciphertext.
 

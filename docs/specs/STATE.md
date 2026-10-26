@@ -8,8 +8,8 @@
 
 ## Đang làm gì
 - **Phase:** Tuần 1 — Khóa lõi **XONG** ([04_roadmap](04_roadmap_6weeks.md)). Toàn backend: `golangci-lint` 0 issues + `go test -race ./...` xanh.
-- **DOING:** Tuần 2 — Bảo mật dữ liệu. Task 1/3 (RLS) XONG.
-- **NEXT:** Task 2/3 — AES-256-GCM + HMAC blind index CCCD (trình plan, chờ OK).
+- **DOING:** Tuần 2 — Bảo mật dữ liệu. Task 1/3 (RLS) + 2/3 (CCCD at-rest) XONG.
+- **NEXT:** Task 3/3 — nối WASM decode CCCD -> API (12 số + tên, no image) + verify `fill(0)` trong `finally` (trình plan, chờ OK).
 
 ## Checklist (cập nhật cuối mỗi task)
 ### Tuần 1 — Khóa lõi
@@ -19,7 +19,7 @@
 - [x] test `-race`: 2 CTV + 2 webhook trùng -> đúng 1 booking
 ### Tuần 2 — Bảo mật dữ liệu
 - [x] RLS SET LOCAL + test isolation host A/B (`tenant.WithHostTx` + migration 002 FORCE RLS)
-- [ ] AES-256-GCM + HMAC blind index CCCD
+- [x] AES-256-GCM + HMAC blind index CCCD (`cccdvault` + `guest.FindBookingIDsByIDHMAC` + migration 003)
 - [ ] nối WASM decode (no image) + verify fill(0) finally
 ### Tuần 3-6
 - [ ] (xem 04_roadmap)
@@ -38,8 +38,11 @@
 - 2026-10-26: Mọi query nghiệp vụ đi qua `tenant.WithHostTx` (Begin -> set_config local -> fn(tx) -> Commit). Code nghiệp vụ chỉ nhận `pgx.Tx`, không nhận pool.
 - 2026-10-26: `ENABLE RLS` miễn trừ table owner -> thêm `002` `FORCE ROW LEVEL SECURITY`. App role phải NOSUPERUSER + NOBYPASSRLS.
 - 2026-10-26: Test RLS = Postgres thật qua `TEST_DATABASE_URL` (superuser cluster test riêng), không mock. Không có DSN -> `t.Skip`.
+- 2026-10-26: CCCD blob = `nonce(12)‖ct‖tag(16)` qua `cipher.NewGCMWithRandomNonce`, AAD `villasync:cccd:v1`. 2 key env `CCCD_ENC_KEY`/`CCCD_HMAC_KEY` (base64 32B), cấm trùng nhau.
+- 2026-10-26: Tra khách cũ ở package `guest` (không phải `booking`) -> tránh import cycle với tenant test. Index `(host_id, id_number_hmac)` partial.
 
 ## Câu hỏi mở / chờ quyết
 - Chọn SePay hay PayOS làm provider chính? (ảnh hưởng format webhook)
 - Prod: app kết nối bằng role nào? Phải NOSUPERUSER + NOBYPASSRLS (owner OK nhờ FORCE).
+- Xoay key CCCD (rotation): AAD `v1` sẵn chỗ cho version; chưa có re-encrypt job.
 - Khóa coarse (cả villa/đêm) cho MVP hay fine (room_mask) ngay? -> hiện chọn fine.
