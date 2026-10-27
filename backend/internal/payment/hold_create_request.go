@@ -35,6 +35,7 @@ type HoldParams struct {
 	Nights        []string
 	GuestName     string
 	BankAccountID int64
+	CreatedBy     string // JWT sub of the caller; set by the handler, never by the body
 }
 
 // holdRequestError carries a fixed code; it never echoes request values (guest name = PII).

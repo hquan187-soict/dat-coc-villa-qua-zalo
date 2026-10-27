@@ -4,7 +4,9 @@ import "github.com/redis/go-redis/v9"
 
 // acquireMultiNightScript: all-or-nothing qua nhiều đêm (KEYS = các đêm).
 // ARGV[1]=idem, ARGV[2]=soft_ttl, ARGV[3]=hard_ttl, ARGV[4..]=room bit indices.
-// Pass 1 kiểm mọi đêm: bit đã có owner KHÁC idem -> ROOM_CONFLICT (không ghi gì).
+// Pass 1 kiểm mọi đêm: bit đã có owner KHÁC idem còn trong hard TTL của CHÍNH nó -> ROOM_CONFLICT
+// (không ghi gì). Hard TTL riêng = "s:<i>" - soft + hard: EXPIRE của key-đêm bị hold sau làm mới,
+// nên key còn sống không có nghĩa bit cũ còn hiệu lực -> owner quá hạn bị ghi đè ở pass 2.
 // Pass 2 mới ghi -> Redis chạy script đơn luồng => nguyên tử.
 var acquireMultiNightScript = redis.NewScript(`
 local idem = ARGV[1]
@@ -16,7 +18,10 @@ for k = 1, #KEYS do
   for a = 4, #ARGV do
     local owner = redis.call("HGET", KEYS[k], "r:" .. ARGV[a])
     if owner and owner ~= idem then
-      return redis.error_reply("ROOM_CONFLICT")
+      local stamp = tonumber(redis.call("HGET", KEYS[k], "s:" .. ARGV[a]))
+      if stamp == nil or stamp - soft + hard > now then
+        return redis.error_reply("ROOM_CONFLICT")
+      end
     end
   end
 end

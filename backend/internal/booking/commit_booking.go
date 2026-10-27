@@ -33,9 +33,8 @@ type CommitParams struct {
 const setHostSQL = tenant.SetHostSQL
 
 // FOR UPDATE on the property row = the real serialization point against double-booking (§7).
-const selectForUpdateSQL = `SELECT allowed_mask, occupied_mask FROM properties WHERE id = $1 FOR UPDATE`
-
-const updateOccupiedSQL = `UPDATE properties SET occupied_mask = $1 WHERE id = $2`
+// The lock is held to COMMIT; occupancy is then read per night (SelectBookedOverlapSQL).
+const selectForUpdateSQL = `SELECT allowed_mask FROM properties WHERE id = $1 FOR UPDATE`
 
 const insertBookingSQL = `INSERT INTO bookings (property_id, host_id, guest_name, id_number_enc, id_number_hmac, check_in, check_out, room_mask, status, deposit_amount) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'CONFIRMED', $9) RETURNING id`
 
@@ -54,25 +53,25 @@ func CommitBooking(ctx context.Context, db TxBeginner, p CommitParams) (bookingI
 }
 
 // CommitBookingTx runs inside a caller-owned host txn (already RLS-scoped via tenant.WithHostTx):
-// SELECT FOR UPDATE -> bitmask check -> UPDATE occupied -> INSERT booking CONFIRMED.
+// SELECT FOR UPDATE -> rooms booked on the same nights (separate statement, fresh snapshot) ->
+// bitmask check -> INSERT booking CONFIRMED.
 // ErrRoomUnavailable is returned before any write, so the caller's txn stays usable.
 func CommitBookingTx(ctx context.Context, tx pgx.Tx, p CommitParams) (int64, error) {
-	var allowed, occupied int64
-	if err := tx.QueryRow(ctx, selectForUpdateSQL, p.PropertyID).Scan(&allowed, &occupied); err != nil {
+	var allowed int64
+	if err := tx.QueryRow(ctx, selectForUpdateSQL, p.PropertyID).Scan(&allowed); err != nil {
 		return 0, fmt.Errorf("select property for update: %w", err)
+	}
+	booked, err := BookedMask(ctx, tx, p.PropertyID, p.CheckIn, p.CheckOut)
+	if err != nil {
+		return 0, err
 	}
 
 	available := inventory.AvailableMask(inventory.Property{
 		AllowedMask:  uint64(allowed),
-		OccupiedMask: uint64(occupied),
+		OccupiedMask: booked,
 	})
 	if p.RoomMask == 0 || p.RoomMask&available != p.RoomMask {
 		return 0, ErrRoomUnavailable
-	}
-
-	newOccupied := uint64(occupied) | p.RoomMask
-	if _, err := tx.Exec(ctx, updateOccupiedSQL, int64(newOccupied), p.PropertyID); err != nil {
-		return 0, fmt.Errorf("update occupied mask: %w", err)
 	}
 
 	var bookingID int64

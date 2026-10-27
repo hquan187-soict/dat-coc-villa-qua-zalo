@@ -11,6 +11,7 @@ import (
 
 	"github.com/pashagolub/pgxmock/v4"
 
+	"github.com/your-username/villasync-truststay/backend/internal/booking"
 	"github.com/your-username/villasync-truststay/backend/internal/holdlock"
 	"github.com/your-username/villasync-truststay/backend/internal/tenant"
 )
@@ -54,14 +55,16 @@ func keyedHoldRows() *pgxmock.Rows {
 func TestCreateHoldKey_FirstUse_StoresKeyAndHash(t *testing.T) {
 	hc := newHCHarness(t)
 	hc.expectKeyLookup(keyedHoldRows())
-	hc.mock.ExpectQuery(regexp.QuoteMeta(selectPropertyMasksSQL)).WithArgs(int64(101)).
-		WillReturnRows(pgxmock.NewRows([]string{"allowed_mask", "occupied_mask"}).AddRow(int64(0b1111), int64(0)))
+	hc.mock.ExpectQuery(regexp.QuoteMeta(selectPropertyAllowedSQL)).WithArgs(int64(101)).
+		WillReturnRows(pgxmock.NewRows([]string{"allowed_mask"}).AddRow(int64(0b1111)))
+	hc.mock.ExpectQuery(regexp.QuoteMeta(booking.SelectBookedOverlapSQL)).WithArgs(int64(101), "2026-10-30", "2026-11-01").
+		WillReturnRows(pgxmock.NewRows([]string{"booked"}).AddRow(int64(0)))
 	hc.expectPricing(true)
 	hc.expectAccount(true)
 	hc.mock.ExpectQuery(regexp.QuoteMeta(insertHoldSQL)).
 		WithArgs(int64(101), int64(1), int64(0b11), "2026-10-30", "2026-11-01",
 			hcNow.Add(holdlock.SoftTTL), hcNow.Add(holdlock.HardTTL),
-			pgxmock.AnyArg(), "Guest A", pgxmock.AnyArg(), int64(500000), int64(5_000_000), hcKey, holdRequestHash(hcParams)).
+			pgxmock.AnyArg(), "Guest A", pgxmock.AnyArg(), int64(500000), int64(5_000_000), hcKey, holdRequestHash(hcParams), nil).
 		WillReturnRows(pgxmock.NewRows([]string{"id"}).AddRow(int64(9)))
 	hc.mock.ExpectCommit()
 

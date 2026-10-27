@@ -11,6 +11,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/your-username/villasync-truststay/backend/internal/booking"
 	"github.com/your-username/villasync-truststay/backend/internal/holdlock"
 	"github.com/your-username/villasync-truststay/backend/internal/inventory"
 	"github.com/your-username/villasync-truststay/backend/internal/tenant"
@@ -30,12 +31,14 @@ const (
 
 // RLS: another Host's property is invisible -> ErrPropertyNotFound before Redis is touched
 // (Redis hold keys carry no tenant, so this check is what stops cross-host locking).
-const selectPropertyMasksSQL = `SELECT allowed_mask, occupied_mask FROM properties WHERE id = $1`
+// Occupancy comes from bookings on the requested nights (booking.BookedMask), not a global mask.
+const selectPropertyAllowedSQL = `SELECT allowed_mask FROM properties WHERE id = $1`
 
 // ON CONFLICT on payment_ref only: a 40-bit ref collision returns no row -> retry with a new ref
 // in the same txn (a raised unique_violation would abort it). $12/$13 = client key + request
 // hash, NULL without an Idempotency-Key header. $11/$12 = quoted deposit / stay total.
-const insertHoldSQL = `INSERT INTO hold_locks (property_id, host_id, room_mask, check_in, check_out, soft_expires_at, hard_expires_at, idempotency_key, guest_name, payment_ref, required_amount, total_amount, client_idempotency_key, request_hash) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14) ON CONFLICT (payment_ref) DO NOTHING RETURNING id`
+// $15 = creator (JWT sub), NULL when the caller has none.
+const insertHoldSQL = `INSERT INTO hold_locks (property_id, host_id, room_mask, check_in, check_out, soft_expires_at, hard_expires_at, idempotency_key, guest_name, payment_ref, required_amount, total_amount, client_idempotency_key, request_hash, created_by) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15) ON CONFLICT (payment_ref) DO NOTHING RETURNING id`
 
 // HoldLocker is satisfied by *holdlock.DualTTLLocker.
 type HoldLocker interface {
@@ -119,15 +122,19 @@ func CreateHold(ctx context.Context, db tenant.TxBeginner, locker HoldLocker, rn
 }
 
 func checkRoomsSellable(ctx context.Context, tx pgx.Tx, p HoldParams) error {
-	var allowed, occupied int64
-	err := tx.QueryRow(ctx, selectPropertyMasksSQL, p.PropertyID).Scan(&allowed, &occupied)
+	var allowed int64
+	err := tx.QueryRow(ctx, selectPropertyAllowedSQL, p.PropertyID).Scan(&allowed)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return ErrPropertyNotFound
 	}
 	if err != nil {
 		return fmt.Errorf("select property: %w", err)
 	}
-	available := inventory.AvailableMask(inventory.Property{AllowedMask: uint64(allowed), OccupiedMask: uint64(occupied)})
+	booked, err := booking.BookedMask(ctx, tx, p.PropertyID, p.CheckIn, p.CheckOut)
+	if err != nil {
+		return err
+	}
+	available := inventory.AvailableMask(inventory.Property{AllowedMask: uint64(allowed), OccupiedMask: booked})
 	if p.RoomMask&available != p.RoomMask {
 		return ErrRoomsNotAvailable
 	}
@@ -144,7 +151,8 @@ func insertHold(ctx context.Context, tx pgx.Tx, rnd io.Reader, hostID int64, p H
 		}
 		var id int64
 		err = tx.QueryRow(ctx, insertHoldSQL, p.PropertyID, hostID, int64(p.RoomMask), p.CheckIn, p.CheckOut,
-			ttl.SoftExpiresAt, ttl.HardExpiresAt, idem, p.GuestName, ref, ttl.Amount, ttl.TotalAmount, keyArg, hashArg).Scan(&id)
+			ttl.SoftExpiresAt, ttl.HardExpiresAt, idem, p.GuestName, ref, ttl.Amount, ttl.TotalAmount, keyArg, hashArg,
+			createdByArg(p.CreatedBy)).Scan(&id)
 		if errors.Is(err, pgx.ErrNoRows) {
 			continue
 		}
@@ -154,6 +162,14 @@ func insertHold(ctx context.Context, tx pgx.Tx, rnd io.Reader, hostID int64, p H
 		return id, ref, nil
 	}
 	return 0, "", errPaymentRefExhausted
+}
+
+// createdByArg stores NULL rather than "" for callers without a subject.
+func createdByArg(sub string) any {
+	if sub == "" {
+		return nil
+	}
+	return sub
 }
 
 func randomHex(rnd io.Reader, n int) (string, error) {

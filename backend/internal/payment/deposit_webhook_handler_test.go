@@ -11,6 +11,7 @@ import (
 
 	"github.com/pashagolub/pgxmock/v4"
 
+	"github.com/your-username/villasync-truststay/backend/internal/booking"
 	"github.com/your-username/villasync-truststay/backend/internal/tenant"
 )
 
@@ -18,10 +19,10 @@ import (
 func TestDepositWebhook_LateWithinHardTTL_Confirms(t *testing.T) {
 	f := newWHFixture(t)
 	f.expectHold(whTxAt.Add(2*time.Minute), 500000, 500000)
-	f.mock.ExpectQuery("SELECT allowed_mask, occupied_mask FROM properties").WithArgs(whProp).
-		WillReturnRows(pgxmock.NewRows([]string{"allowed_mask", "occupied_mask"}).AddRow(int64(0b1111), int64(0)))
-	f.mock.ExpectExec("UPDATE properties SET occupied_mask").WithArgs(int64(whMask), whProp).
-		WillReturnResult(pgxmock.NewResult("UPDATE", 1))
+	f.mock.ExpectQuery("SELECT allowed_mask FROM properties").WithArgs(whProp).
+		WillReturnRows(pgxmock.NewRows([]string{"allowed_mask"}).AddRow(int64(0b1111)))
+	f.mock.ExpectQuery(regexp.QuoteMeta(booking.SelectBookedOverlapSQL)).WithArgs(whProp, "2026-10-30", "2026-11-01").
+		WillReturnRows(pgxmock.NewRows([]string{"booked"}).AddRow(int64(0)))
 	f.mock.ExpectQuery("INSERT INTO bookings").WithArgs(whProp, whHost, "Guest A", []byte(nil), []byte(nil),
 		"2026-10-30", "2026-11-01", int64(whMask), int64(500000)).
 		WillReturnRows(pgxmock.NewRows([]string{"id"}).AddRow(int64(777)))
