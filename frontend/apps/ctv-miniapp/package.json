@@ -12,6 +12,7 @@
   "dependencies": {
     "@fontsource/be-vietnam-pro": "catalog:",
     "@villasync/api-contract": "workspace:*",
+    "@villasync/cccd-core": "workspace:*",
     "@villasync/vi-format": "workspace:*",
     "qrcode": "catalog:",
     "react": "catalog:react18",

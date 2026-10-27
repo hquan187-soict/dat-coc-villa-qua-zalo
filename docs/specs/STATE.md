@@ -11,8 +11,8 @@
 - **Phase:** Tuần 2 — Bảo mật dữ liệu **XONG**. Backend lint 0 + `go test -race` xanh (RLS test chạy PG thật); frontend `tsc` 0 + vitest xanh.
 - **Phase:** Tuần 3 — Thanh toán VietQR phi lưu ký **XONG** (3/3). Backend lint 0 + `go test -race` xanh, 179 PASS, 0 SKIP. API tạo hold `POST /api/holds` + `Idempotency-Key` + báo giá cọc phía server (006) + FK tổng hợp tenant (007) + API Host nhập giá/override xong.
 - **Phase:** Tuần 4 — Giao diện CTV + Host **XONG** (4/4, plan [06](06_week4_ui_plan.md)). Backend lint 0, `go test -race` 240 PASS 0 SKIP; frontend `pnpm -r exec tsc` 0 lỗi, vitest 44 (cũ) + 44 + 6 + 28 + 19 PASS; `next build` OK; Playwright smoke admin 3/3 + E2E Mini App trên stack thật.
-- **DOING:** Tuần 5 — plan [07_week5_plan.md](07_week5_plan.md) ĐÃ DUYỆT (V1-V12 + X1-X5 + Y1-Y7 + Z1-Z10). TASK 1/6, 2/6, **3/6 (3a+3b) XONG**: backend lint 0, `go test -race` 360 PASS 0 SKIP; frontend `tsc` 0, vitest 44 (cũ) + 104 + 6 + 40 + 66 PASS; 2 build OK; E2E 3b stack thật (badge -> `/v/…` hợp lệ; Mini App chép link phiếu -> `/v/…` đúng mã CK + số tiền; thu hồi -> "thu hồi"; sửa token -> "không hợp lệ"; 61 req cùng CF IP -> 429, IP khác vẫn qua) OK.
-- **NEXT:** TASK 4/6 — check-in CCCD đầu-cuối (B1 chờ user OK; dự kiến chạm `checkin_handler` cũ -> hỏi trước nếu vỡ test). User: U1-U6 (U2 `cmd/zaloprobe`, U3 PayOS D3 + `accountNumber`, U6 đối chiếu bảng BIN với NAPAS).
+- **DOING:** Tuần 5 — plan [07_week5_plan.md](07_week5_plan.md) ĐÃ DUYỆT (V1-V12 + X1-X5 + Y1-Y7 + Z1-Z10). TASK 1/6, 2/6, 3/6, **4/6 XONG**: backend lint 0, `go test -race` 376 PASS 0 SKIP; frontend `tsc` 0, vitest 17 (root cũ) + 27 (cccd-core, 44 cũ chuyển) + 6 + 111 + 40 + 73 PASS; 2 build OK; E2E 4 stack thật (Mini App tab "Khách đến" -> quét QR dev -> màn xác nhận chỉ 4 số cuối -> check-in; log API chỉ `booking_id`+status) OK.
+- **NEXT:** TASK 5/6 — Observability (`/metrics` listener nội bộ `127.0.0.1:9091`), B1 chờ user OK. Rồi 6/6 Host web login (cắt W6 nếu hết giờ). User: U1-U6.
 
 ## Checklist (cập nhật cuối mỗi task)
 ### Tuần 1 — Khóa lõi
@@ -36,7 +36,8 @@
 - [x] T5 2/6: mời & thu hồi CTV (migration 010 `ctv_invites`, `POST /api/ctv-invites`, `POST /auth/zalo/join`, `DELETE /api/ctvs/{userId}`, admin `InvitePanel`/`RevokeCtvButton`, Mini App `InviteJoinForm`)
 - [x] T5 3a/6: STK + xác minh bằng giao dịch VF (migration 011, `bankaccount` API, nhánh VF webhook, QR loại STK thu hồi, admin "Tài khoản nhận tiền")
 - [x] T5 3b/6: badge + phiếu kiểm tra + `GET /public/truststay/{token}` + trang công khai `/v/[token]` (Next SSR) + admin "TrustStay" + Mini App "Gửi link kiểm tra cho khách"
-- [ ] T5 4/6..6/6 (xem 07) + Tuần 6 (xem 04_roadmap)
+- [x] T5 4/6: check-in CCCD đầu-cuối (migration 012, role gate + `checked_in_at/by` + cửa sổ VN, `GET /api/bookings/arrivals`, `packages/cccd-core`, Mini App tab "Khách đến")
+- [ ] T5 5/6..6/6 (xem 07) + Tuần 6 (xem 04_roadmap)
 
 ## Nhật ký quyết định (append-only, ngắn)
 - 2026-10-26: Postgres `FOR UPDATE` = khóa thật; Redis = guard UX sớm.
@@ -152,6 +153,15 @@
 - 2026-10-27: Z8: bảng BIN -> tên ngân hàng sinh từ `vietnam-qr-pay@1.5.1` (npm, MIT, sha512 khớp registry) bằng `infra/scripts/gen_vietqr_bank_names.py` (regex, không chạy JS gói) -> `truststay/bank_names_vietqr.go` (58 BIN; 3 BIN đổi tên giữ cả 2 tên "A / B": 970406, 970414, 970449). BIN lạ -> "Ngân hàng (BIN …)". **U6**: đối chiếu với danh sách NAPAS.
 - 2026-10-27: Admin: route group `(admin)` (nav + AuthProvider) tách khỏi root layout -> `/v/[token]` công khai không có nav; URL cũ giữ nguyên. Trang `/truststay` (lấy/chép/thu hồi badge). `TwoStepConfirmButton` chuyển sang `features/shared/`. `trustLinkSchema`: link phải https, riêng loopback dev được http (E2E phát hiện base dev là http).
 - 2026-10-27: Mini App: `ShareCheckLinkButton` trên màn QR (chỉ khi còn hạn) -> `getHoldTicket` -> chép clipboard; webview chặn clipboard -> hiện link để giữ-chép (Z9).
+- 2026-10-27: (user duyệt) TASK 4 C1-C8 theo khuyến nghị. C1 = duyệt sửa test cũ tối thiểu: `checkin_handler_test.go` helper `do` thêm `hostCtx` (role Host + subject); `checkin_store_test.go` viết lại theo SQL mới (SELECT FOR UPDATE + cột audit) — chỉ đổi kỳ vọng SQL/args, giữ tên + ý định.
+- 2026-10-27: Migration 012: `bookings.checked_in_at/checked_in_by` (sub, không FK; nullable, không CHECK dòng cũ -> không cần validate trên bảng FORCE RLS), index `(host_id, check_in) WHERE status='CONFIRMED'`.
+- 2026-10-27: C2 cửa sổ check-in: chỉ CONFIRMED và hôm nay (giờ VN) ∈ [check_in−1, check_out). Kiểm trong SQL `(now() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date` (Postgres có tzdata riêng). Ngoài -> 409 `checkin_not_allowed`.
+- 2026-10-27: C3 ghi đè (V8): store `SELECT … FOR UPDATE` đọc (in_window, already) rồi quyết; CTV đã check-in -> 409 `already_checked_in`, Host (`AllowOverwrite`) ghi đè -> 204. Khóa dòng -> 4 CTV đồng thời: đúng 1 thành công (test PG thật).
+- 2026-10-27: Handler check-in: role gate Host|CTV (thiếu/lạ -> 403 TRƯỚC khi parse booking); `AllowOverwrite = role Host`; `CheckedInBy = sub`. Map lỗi: 404 `booking_not_found`, 409 `already_checked_in`/`checkin_not_allowed`. Log chỉ booking_id+status (không CCCD/tên).
+- 2026-10-27: C4 `GET /api/bookings/arrivals?date=` (Host|CTV): date mặc định hôm nay VN, chỉ [hôm qua, mai] (ngoài -> 400); arrivals = booking CONFIRMED có `check_in = date`; trả `{bookingId, propertyId, propertyName, rooms[], checkIn, checkOut, guestName, checkedInAt}` — KHÔNG CCCD/checked_in_by. (Lưu ý: check-in ghi đè guest_name bằng tên CCCD.)
+- 2026-10-27: C5 `packages/cccd-core`: `git mv` decoder + payload schema (và 44 test cũ: 27 vào cccd-core, 17 ở root) -> package; root 2 file `export * from "@villasync/cccd-core"` nên 44 test cũ KHÔNG đổi nội dung. api-contract + ctv-miniapp thêm dep workspace.
+- 2026-10-27: Mini App: tab bar 2 tab (`MainTabs` + zmp-ui `BottomNavigation`): "Giữ căn" | "Khách đến". `GuestCheckinScreen`: danh sách -> chọn -> "Quét CCCD" (`scanQRCode` qua port, GIẢ ĐỊNH chờ U5 Zalo không lưu ảnh) hoặc "Nhập tay" -> `ConfirmCard` chỉ 4 số cuối (`maskCccd`) -> gửi `{idNumber,fullName}` -> rung + "Đã check-in" + tải lại. CCCD giải mã chỉ ở `pending`, xóa khi gửi/hủy. Màn xác nhận lift thanh nút trên BottomNavigation. Port quét prod = `zmpScanPort`; dev `VITE_DEV_CCCD_QR` cho E2E (loại khỏi bundle prod).
+- 2026-10-27: api-contract `checkin_api.ts`: `listArrivals(date?)`, `submitCheckin(bookingId, idNumber, fullName)` (validate qua `buildCheckinPayload` của cccd-core trước khi gửi).
 
 ## Câu hỏi mở / chờ quyết
 - (T5, user làm) U1 đăng ký Zalo App/Mini App + App Secret; U2 chạy `cmd/zaloprobe`; U3 PayOS D3; U4 xác nhận trường khai báo lưu trú (Luật Cư trú 68/2020/QH14 Điều 30); U5 quyền + hành vi lưu ảnh của `scanQRCode`.
@@ -163,6 +173,7 @@
 - (T5 1/6) Token Zalo của Mini App có lưu/thu hồi phía Zalo không (getAccessToken mỗi 13')? Nếu Zalo rate-limit Graph `me` -> cân nhắc cache theo hash token ≤ TTL JWT.
 - (T5 3a) U3 thêm: `data.accountNumber` của PayOS là STK thật hay số tài khoản ảo (VA)? Nếu VA -> mọi xác minh VF bị REJECTED (fail closed) -> dùng runbook V5(b) trong 07 §4.
 - (T5 3b) `auth.Require` (bearer middleware, cũ) vẫn log `r.URL.Path` khi 401 -> `/api/ctvs/{userId}` lộ Zalo id vào log. Đề xuất: đổi sang route pattern như `httpjson` (chưa sửa: ngoài phạm vi TASK 3).
+- (T5 4) U5: `scanQRCode` của Zalo có xin quyền / có lưu ảnh không? Nếu CÓ lưu ảnh -> tắt nút "Quét CCCD", chỉ giữ "Nhập tay", chuyển WASM (V7b) ở W6.
 - (T5 3b) U6: đối chiếu `backend/internal/truststay/bank_names_vietqr.go` với danh sách thành viên NAPAS; sửa qua script, không sửa tay.
 - (T5 2/6 nợ W6) Xem/hủy mã mời đang chờ; deep link Mini App kèm mã (`getRouteParams`); denylist Redis nếu cần thu hồi tức thì (< 15').
 - Prod: app kết nối bằng role nào? Phải NOSUPERUSER + NOBYPASSRLS (owner OK nhờ FORCE).

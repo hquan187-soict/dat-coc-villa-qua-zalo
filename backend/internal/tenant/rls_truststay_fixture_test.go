@@ -55,8 +55,10 @@ func setupTrustIT(t *testing.T) *trustIT {
 	limiter := ratelimit.NewFixedWindow(redis.NewClient(&redis.Options{Addr: mr.Addr()}), "test", "public", 60, time.Minute)
 	h := server.NewRouter(server.RouterConfig{
 		Verifier: auth.NewVerifier(auth.KeySet{}), Log: log,
-		Public:      []server.Registrar{truststay.NewPublicHandler(e.pool, verifier, log)},
-		PublicGuard: func(next http.Handler) http.Handler { return ratelimit.Middleware(limiter, ratelimit.NewClientIP(nil), log, next) },
+		Public: []server.Registrar{truststay.NewPublicHandler(e.pool, verifier, log)},
+		PublicGuard: func(next http.Handler) http.Handler {
+			return ratelimit.Middleware(limiter, ratelimit.NewClientIP(nil), log, next)
+		},
 	})
 	return &trustIT{w4Env: e, public: h, logs: logs}
 }

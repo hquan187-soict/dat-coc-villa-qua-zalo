@@ -106,6 +106,7 @@ func buildRouter(cfg apiConfig, pool *pgxpool.Pool, rdb *redis.Client, log *slog
 			report.NewHandler(pool, log),
 			pricing.NewHandler(pool, log),
 			checkin.NewHandler(vault, &checkin.PGStore{DB: pool}, log),
+			checkin.NewArrivalsHandler(&checkin.ArrivalStore{DB: pool}, log),
 		}, trustAPI...),
 		Webhooks: []server.Registrar{
 			payment.NewDepositWebhookHandler(payment.NewPayOSChannelStore(pool, channelCipher), pool, locker, log),
