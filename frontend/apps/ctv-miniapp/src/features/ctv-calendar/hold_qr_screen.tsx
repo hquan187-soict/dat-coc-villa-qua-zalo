@@ -12,7 +12,7 @@ import { reserveErrorMessage } from "./reserve_errors";
 import type { ServerClock } from "./server_clock";
 import { useCountdown } from "./use_countdown";
 import { useHoldPolling } from "./use_hold_polling";
-import { formatMmSs, formatVnTime, formatVnd } from "./vi_format";
+import { formatMmSs, formatVnTime, formatVnd } from "@villasync/vi-format";
 
 export interface HoldQrScreenProps {
   api: ApiClient;

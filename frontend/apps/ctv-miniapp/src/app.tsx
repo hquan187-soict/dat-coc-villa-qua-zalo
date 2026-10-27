@@ -7,7 +7,7 @@ import { CtvCalendarPage } from "./features/ctv-calendar/ctv_calendar_page";
 import { vibrateOnce } from "./features/ctv-calendar/haptics";
 import { newIdempotencyKey } from "./features/ctv-calendar/idempotency_key";
 import { createServerClock } from "./features/ctv-calendar/server_clock";
-import { vnToday } from "./features/ctv-calendar/vi_format";
+import { vnToday } from "@villasync/vi-format";
 import { setZaloTitle } from "./zalo_bridge";
 
 // Public API origin (not a secret). "" = same origin (dev proxy).

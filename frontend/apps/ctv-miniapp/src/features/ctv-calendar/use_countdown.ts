@@ -4,7 +4,7 @@
  */
 import { useEffect, useRef, useState } from "react";
 import type { ServerClock } from "./server_clock";
-import { secondsUntil } from "./vi_format";
+import { secondsUntil } from "@villasync/vi-format";
 
 export function useCountdown(deadlineIso: string, clock: ServerClock, onLastMinute: () => void, refreshKey: unknown): number {
   const [left, setLeft] = useState(() => secondsUntil(deadlineIso, clock.now()));

@@ -40,3 +40,6 @@ coverage/
 # Frontend build outputs (pnpm workspace)
 frontend/apps/*/dist/
 frontend/apps/*/.next/
+frontend/apps/*/next-env.d.ts
+frontend/apps/*/test-results/
+frontend/apps/*/playwright-report/

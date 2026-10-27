@@ -10,8 +10,9 @@
 - **Phase:** Tuần 1 — Khóa lõi **XONG** ([04_roadmap](04_roadmap_6weeks.md)). Toàn backend: `golangci-lint` 0 issues + `go test -race ./...` xanh.
 - **Phase:** Tuần 2 — Bảo mật dữ liệu **XONG**. Backend lint 0 + `go test -race` xanh (RLS test chạy PG thật); frontend `tsc` 0 + vitest xanh.
 - **Phase:** Tuần 3 — Thanh toán VietQR phi lưu ký **XONG** (3/3). Backend lint 0 + `go test -race` xanh, 179 PASS, 0 SKIP. API tạo hold `POST /api/holds` + `Idempotency-Key` + báo giá cọc phía server (006) + FK tổng hợp tenant (007) + API Host nhập giá/override xong.
-- **DOING:** Tuần 4 — plan [06_week4_ui_plan.md](06_week4_ui_plan.md) (W0-W11 user duyệt 2026-10-27). TASK 1/4 backend nền **XONG**; TASK 2/4 W0 + 008 + API đọc **XONG**; TASK 3/4 Mini App CTV **XONG** (backend lint 0, `-race` 240 PASS 0 SKIP; frontend tsc 0, vitest 44+25+33 PASS; E2E Chromium thật OK). Toolchain: pnpm 12.15.0, Node 22.22.0.
-- **NEXT:** TASK 4/4 — Next.js admin Host (`apps/host-admin`: lịch, báo cáo cọc, CTV, form giá). Song song: user kiểm PayOS sandbox (05 §1a D3 + webhook test `confirmWebhook` vs cửa sổ 5') -> chốt nguồn QR. Sau đó Tuần 4 ([04_roadmap](04_roadmap_6weeks.md)); nợ: middleware auth gắn `tenant.WithHostID` + `tenant.WithRole` (Host vs CTV); trang admin Tuần 4 gọi API giá. Plan Tuần 3: [05_week3_payment_plan.md](05_week3_payment_plan.md). Nợ T2: auth middleware gắn `tenant.WithHostID`; build WASM QR decoder thật.
+- **Phase:** Tuần 4 — Giao diện CTV + Host **XONG** (4/4, plan [06](06_week4_ui_plan.md)). Backend lint 0, `go test -race` 240 PASS 0 SKIP; frontend `pnpm -r exec tsc` 0 lỗi, vitest 44 (cũ) + 44 + 6 + 28 + 19 PASS; `next build` OK; Playwright smoke admin 3/3 + E2E Mini App trên stack thật.
+- **DOING:** (chưa bắt đầu) Tuần 5. Toolchain: pnpm 12.15.0, Node 22.22.0.
+- **NEXT:** Tuần 5 ([04_roadmap](04_roadmap_6weeks.md)): Zalo login exchange -> JWT + tra `host_members` (K3); TrustStay Verify; check-in CCCD đầu-cuối. User: kiểm PayOS sandbox D3 + quyết nâng `happy-dom` (xem Câu hỏi mở).
 
 ## Checklist (cập nhật cuối mỗi task)
 ### Tuần 1 — Khóa lõi
@@ -30,7 +31,7 @@
 - [x] T4 1/4: `cmd/api` (router, timeouts, graceful shutdown) + middleware JWT EdDSA (K1-K5) + `GET /api/me` + CORS + `cmd/devtoken`
 - [x] T4 2/4: W0 chiếm dụng theo đêm + migration 008 + `GET /api/properties`, `/api/properties/{id}/availability`, `/api/holds/{id}`, `/api/ctvs`, `/api/reports/deposits`
 - [x] T4 3/4: Zalo Mini App CTV (`frontend/apps/ctv-miniapp` + `frontend/packages/api-contract`)
-- [ ] T4 4/4: Next.js admin Host
+- [x] T4 4/4: Next.js admin Host (`frontend/apps/host-admin`: lịch, báo cáo cọc, CTV, giá + giá theo ngày; 403 cho CTV)
 - [ ] Tuần 5-6 (xem 04_roadmap)
 
 ## Nhật ký quyết định (append-only, ngắn)
@@ -107,8 +108,14 @@
 - 2026-10-27: Countdown: header `Date` chỉ chính xác tới giây (E2E thấy `15:01`) -> `POST /api/holds` + `payment-qr` trả thêm `serverTime` (ms, cùng `now` tính expiry); client ưu tiên `serverTime` body, fallback `Date`+500ms; offset bù nửa RTT.
 - 2026-10-27: Idempotency-Key = `crypto.randomUUID()` (fallback 16 byte `getRandomValues` hex), 1 key/lần bấm; giữ khi lỗi mạng/5xx với CÙNG input, bỏ khi 4xx/đổi input; bấm khi đang gửi bị bỏ qua.
 - 2026-10-27: QR render = SVG từ `qrcode` (không canvas). Token dev chỉ trong RAM (`useRef`), xóa ô nhập sau khi gửi, không localStorage.
+- 2026-10-27: Admin = Next.js App Router, mọi màn client component; token dev chỉ trong RAM (`AuthProvider` ref), `/api/*` rewrite tới `API_ORIGIN` (env server, lúc build). `GET /api/me` role ≠ host -> trang 403. Header bảo mật (DENY frame, nosniff, no-referrer), `poweredByHeader: false`, `images.unoptimized` (không dùng next/image).
+- 2026-10-27: W1b: Next 16.4 mặc định `useTypeScriptCli` -> build type-check bằng CLI `tsc` của TS 7; KHÔNG cần `ignoreBuildErrors`. `next-env.d.ts` gitignore (import `.next/types`, vỡ tsc trên checkout sạch).
+- 2026-10-27: **Ngoại lệ bảo mật**: `next 16.4.1` (13 ngày, thiếu 1 ngày so với quy tắc ≥ 2 tuần) vì 16.4.0 dính GHSA-2464-fhr4-w9xw + GHSA-673q-mjm6-r5xr (critical RCE) + GHSA-p3m5-59mp-jv5r (DoS) — xác minh qua npm advisory bulk API, không theo lời nhắc tự động của `next build`.
+- 2026-10-27: Formatter VN dùng chung -> `packages/vi-format` (chuyển từ Mini App, thêm `formatVnDateTime`). Form giá/override validate bằng schema hợp đồng (= DB CHECK) trước khi gọi API; override gửi 1 lô ≤ 90 đêm.
 
 ## Câu hỏi mở / chờ quyết
+- (T4 audit) `happy-dom 21.0.1` (dev/test) dính advisory high (bản vá 21.0.4 mới 7 ngày) -> nâng khi đủ 2 tuần (≥ 2026-11-03) hoặc user duyệt ngoại lệ.
+- (T4 audit) Moderate bắc cầu từ thư viện Zalo: `react-router` < 7.18 (qua zmp-ui) và `@sentry/browser` < 7.119.1 (qua zmp-sdk). App không dùng SSR/`<Link>` react-router; chờ zmp-ui/zmp-sdk cập nhật hoặc `overrides` sau khi kiểm tương thích.
 - (T4) `app-config.json` của Mini App mới có `title`; deploy thật cần `zmp-cli` + App ID (user làm trên máy có quyền Zalo).
 - (T4 nợ) Chưa có API ghi `host_members` (seed bằng SQL); Week 5 cùng Zalo login.
 - Zalo login exchange (Zalo token -> JWT nội bộ) = nợ Tuần 5.

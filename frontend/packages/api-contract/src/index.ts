@@ -2,3 +2,4 @@ export * from "./http_client";
 export * from "./hold_schemas";
 export * from "./holds_api";
 export * from "./catalog_api";
+export * from "./admin_api";

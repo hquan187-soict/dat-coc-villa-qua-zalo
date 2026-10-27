@@ -4,7 +4,7 @@
  */
 import type { Availability } from "@villasync/api-contract";
 import type { NightRange } from "./night_selection";
-import { formatNightLabel } from "./vi_format";
+import { formatNightLabel } from "@villasync/vi-format";
 
 interface Props {
   availability: Availability;

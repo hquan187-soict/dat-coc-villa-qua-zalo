@@ -1,6 +1,6 @@
 /** One status line for the QR screen: confirmed / late / expired / waiting. */
 import type { HoldStatus } from "@villasync/api-contract";
-import { formatVnd } from "./vi_format";
+import { formatVnd } from "@villasync/vi-format";
 
 export function HoldStatusBanner({ status, secondsLeft }: { status: HoldStatus | null; secondsLeft: number }) {
   if (status?.status === "CONFIRMED") {

@@ -2,7 +2,7 @@
 import { Button, Input } from "zmp-ui";
 import { reserveErrorMessage } from "./reserve_errors";
 import type { ReserveState } from "./use_reserve";
-import { formatNightLabel } from "./vi_format";
+import { formatNightLabel } from "@villasync/vi-format";
 
 interface Props {
   guestName: string;

@@ -36,3 +36,12 @@ const vnDay = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Ho_Chi_Minh", y
 export function vnToday(serverNowMs: number): string {
   return vnDay.format(new Date(serverNowMs));
 }
+
+const vnDateTime = new Intl.DateTimeFormat("en-GB", {
+  timeZone: "Asia/Ho_Chi_Minh", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+});
+
+/** "27/10/2026 09:15" in Vietnam time, whatever the viewer's time zone. */
+export function formatVnDateTime(isoTime: string): string {
+  return vnDateTime.format(new Date(isoTime)).replace(",", "");
+}

@@ -29,3 +29,11 @@ describe("vnToday", () => {
     expect(vnToday(Date.parse("2026-10-31T17:30:00Z"))).toBe("2026-11-01");
   });
 });
+
+describe("formatVnDateTime", () => {
+  it("ngày giờ đầy đủ theo giờ Việt Nam", async () => {
+    const { formatVnDateTime } = await import("./vi_format");
+    expect(formatVnDateTime("2026-10-27T02:15:00Z")).toBe("27/10/2026 09:15");
+    expect(formatVnDateTime("2026-10-31T17:30:00Z")).toBe("01/11/2026 00:30");
+  });
+});
