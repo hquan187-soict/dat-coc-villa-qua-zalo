@@ -70,7 +70,9 @@ func TestZaloJoin_InviteToSessionThenRevokeEndToEnd(t *testing.T) {
 			auth.NewZaloExchangeHandler(gc, members.NewMembershipStore(e.pool), issuer, log),
 			auth.NewZaloJoinHandler(gc, e.store, issuer, log),
 		},
-		AuthGuard: func(next http.Handler) http.Handler { return ratelimit.Middleware(limiter, ratelimit.NewClientIP(nil), log, next) },
+		AuthGuard: func(next http.Handler) http.Handler {
+			return ratelimit.Middleware(limiter, ratelimit.NewClientIP(nil), log, next)
+		},
 	})
 	post := func(path, body string) (int, map[string]any) {
 		req := httptest.NewRequest(http.MethodPost, path, strings.NewReader(body))

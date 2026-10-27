@@ -8,7 +8,7 @@ import { AuthProvider } from "../features/auth/auth_context";
 
 export const metadata: Metadata = {
   title: "VillaSync — Quản trị Host",
-  description: "Lịch căn, báo cáo cọc, CTV và giá",
+  description: "Lịch căn, báo cáo cọc, CTV, giá và tài khoản nhận tiền",
   robots: { index: false, follow: false },
 };
 
@@ -16,6 +16,7 @@ const NAV = [
   { href: "/", label: "Lịch" },
   { href: "/reports/deposits", label: "Báo cáo cọc" },
   { href: "/ctvs", label: "CTV" },
+  { href: "/bank-accounts", label: "Tài khoản nhận tiền" },
 ];
 
 export default function RootLayout({ children }: { children: ReactNode }) {

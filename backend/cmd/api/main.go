@@ -18,6 +18,7 @@ import (
 	"github.com/redis/go-redis/v9"
 
 	"github.com/your-username/villasync-truststay/backend/internal/auth"
+	"github.com/your-username/villasync-truststay/backend/internal/bankaccount"
 	"github.com/your-username/villasync-truststay/backend/internal/catalog"
 	"github.com/your-username/villasync-truststay/backend/internal/cccdvault"
 	"github.com/your-username/villasync-truststay/backend/internal/checkin"
@@ -100,6 +101,7 @@ func buildRouter(cfg apiConfig, pool *pgxpool.Pool, rdb *redis.Client, log *slog
 			members.NewHandler(pool, log),
 			members.NewInviteHandler(members.NewInviteStore(pool, rand.Reader), log),
 			members.NewRevokeHandler(pool, log),
+			bankaccount.NewHandler(bankaccount.NewStore(pool, rand.Reader), payment.BuildTransferQR, log),
 			report.NewHandler(pool, log),
 			pricing.NewHandler(pool, log),
 			checkin.NewHandler(vault, &checkin.PGStore{DB: pool}, log),

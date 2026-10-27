@@ -23,6 +23,8 @@ const (
 	StatusLatePayment     = "LATE_PAYMENT"
 	StatusOverpaid        = "OVERPAID"
 	StatusRoomUnavailable = "ROOM_UNAVAILABLE"
+	StatusBankVerified    = "BANK_VERIFIED"
+	StatusVerifyRejected  = "VERIFY_REJECTED"
 )
 
 // hold_locks.payment_flag values: Host settles these by hand (non-custodial: no auto-refund).

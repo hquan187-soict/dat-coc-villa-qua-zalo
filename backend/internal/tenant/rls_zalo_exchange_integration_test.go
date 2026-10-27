@@ -66,11 +66,13 @@ func TestZaloExchange_EndToEndOnRealDB(t *testing.T) {
 	log := slog.New(slog.NewJSONHandler(logs, nil))
 	limiter := ratelimit.NewFixedWindow(rdb, "test", "auth_zalo", 20, time.Minute)
 	h := server.NewRouter(server.RouterConfig{
-		Verifier:  auth.NewVerifier(keys),
-		Log:       log,
-		API:       []server.Registrar{auth.NewMeHandler(log)},
-		Auth:      []server.Registrar{auth.NewZaloExchangeHandler(gc, members.NewMembershipStore(pool), issuer, log)},
-		AuthGuard: func(next http.Handler) http.Handler { return ratelimit.Middleware(limiter, ratelimit.NewClientIP(nil), log, next) },
+		Verifier: auth.NewVerifier(keys),
+		Log:      log,
+		API:      []server.Registrar{auth.NewMeHandler(log)},
+		Auth:     []server.Registrar{auth.NewZaloExchangeHandler(gc, members.NewMembershipStore(pool), issuer, log)},
+		AuthGuard: func(next http.Handler) http.Handler {
+			return ratelimit.Middleware(limiter, ratelimit.NewClientIP(nil), log, next)
+		},
 	})
 	post := func(body string) (int, map[string]any) {
 		req := httptest.NewRequest(http.MethodPost, "/auth/zalo/exchange", strings.NewReader(body))

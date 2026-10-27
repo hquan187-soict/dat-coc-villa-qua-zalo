@@ -1,4 +1,4 @@
-# 07 — Tuần 5: Đăng nhập thật + TrustStay Verify + Check-in CCCD + Observability (plan, ĐÃ DUYỆT 2026-10-27 — V1-V12 + X1-X5 + Y1-Y7; TASK 1/6, 2/6 XONG, xem STATE)
+# 07 — Tuần 5: Đăng nhập thật + TrustStay Verify + Check-in CCCD + Observability (plan, ĐÃ DUYỆT 2026-10-27 — V1-V12 + X1-X5 + Y1-Y7 + Z1-Z10; TASK 1/6, 2/6, 3a XONG, xem STATE)
 
 > Quy trình mỗi task: B1 plan (chờ OK) -> B2 test ĐỎ -> B3 code XANH -> B4 verify -> B5 STATE.md.
 > Thứ tự theo rủi ro: 1/6 đăng nhập CTV (bảo mật) -> 2/6 mời/thu hồi CTV -> 3/6 TrustStay -> 4/6 check-in -> 5/6 metrics -> 6/6 đăng nhập Host web.
@@ -78,6 +78,18 @@ Migration **011** `011_truststay.sql` (010 = `ctv_invites`, TASK 2) (theo luật
 | `GET /api/holds/{id}/truststay` (Host/CTV chủ hold) | phiếu kiểm tra cho 1 lượt cọc, hết hạn = `hard_expires_at` |
 
 Token: `base64url(JSON{v:1,k:kind,hid,pid,hold?,iat,exp?}) "." base64url(Ed25519 sig)`, ≤ 512 byte, `kid` trong payload để xoay khóa. Frontend: route công khai `apps/host-admin/src/app/v/[token]/page.tsx` (server component, `noindex`, không cần đăng nhập, header bảo mật); Mini App màn QR thêm nút "Gửi link kiểm tra cho khách". Bảng BIN -> tên ngân hàng: file tĩnh có nguồn (NAPAS), test ghi nguồn.
+
+**Dự phòng V5(b) — xác minh tay (Z2, khi webhook không dùng được):** ops đối chiếu sao kê/chứng từ Host cung cấp, ghi ticket (người duyệt, lý do), rồi chạy bằng role owner (không dùng app role):
+
+```sql
+BEGIN;
+SELECT set_config('app.current_host_id', '<host_id>', true);
+UPDATE host_bank_accounts SET verified_at = now(), verify_code_sha256 = NULL, verify_expires_at = NULL
+WHERE id = <account_id> AND revoked_at IS NULL AND verified_at IS NULL;  -- phải đúng 1 dòng
+COMMIT;
+```
+
+CLI `cmd/hostctl verify-bank-account` có bảng audit -> W6.
 
 **Test ĐỎ**: chữ ký sai / đổi 1 byte payload / `kid` lạ -> `invalid`; badge bị thu hồi -> `revoked`; STK bị thu hồi -> `revoked`; phiếu hết hard TTL -> `expired`; webhook xác minh với `accountNumber` khác -> không verify; mã `VF` của host A gửi qua channel host B -> không verify; endpoint công khai không trả `host_id`, `created_by`, tên khách; 61 request/phút -> 429. Trang `/v/...` render đúng 3 trạng thái (component test) + Playwright 1 ca.
 

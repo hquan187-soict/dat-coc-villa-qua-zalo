@@ -8,6 +8,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/your-username/villasync-truststay/backend/internal/bankaccount"
 	"github.com/your-username/villasync-truststay/backend/internal/booking"
 )
 
@@ -37,10 +38,14 @@ type depositHold struct {
 	idempotencyKey           string
 }
 
-// applyDeposit records the money first (it is a fact either way), then decides:
+// applyDeposit: a VF code means STK verification (deposit_bank_verify.go). Otherwise it
+// records the money first (it is a fact either way), then decides:
 // already confirmed -> OVERPAID; after hard TTL -> LATE_PAYMENT (never auto-confirm);
 // short -> PARTIAL; enough -> CommitBookingTx in the same txn.
 func applyDeposit(ctx context.Context, tx pgx.Tx, hostID int64, d PayOSDeposit, out *DepositOutcome) error {
+	if code, ok := bankaccount.FindVerifyCode(d.Description); ok {
+		return applyBankVerify(ctx, tx, d, code, out)
+	}
 	ref, ok := FindPaymentRef(d.Description)
 	if !ok {
 		out.Status = StatusRefNotFound

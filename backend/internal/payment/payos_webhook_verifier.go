@@ -34,6 +34,7 @@ type PayOSDeposit struct {
 	Description   string
 	Reference     string // bank transaction reference -> dedupe key
 	TransactionAt time.Time
+	AccountNumber string // receiving account (signed); STK verification only
 }
 
 type payOSEnvelope struct {
@@ -48,6 +49,7 @@ type payOSData struct {
 	Reference           string `json:"reference"`
 	TransactionDateTime string `json:"transactionDateTime"`
 	Code                string `json:"code"`
+	AccountNumber       string `json:"accountNumber"`
 }
 
 // VerifyPayOSWebhook: size cap -> envelope only -> HMAC over `data` (hmac.Equal) -> domain fields
@@ -90,6 +92,7 @@ func VerifyPayOSWebhook(ctx context.Context, checksumKey, rawBody []byte, now ti
 		Description:   d.Description,
 		Reference:     d.Reference,
 		TransactionAt: txAt,
+		AccountNumber: d.AccountNumber,
 	}, nil
 }
 
