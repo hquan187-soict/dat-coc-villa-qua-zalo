@@ -11,8 +11,8 @@
 - **Phase:** Tuần 2 — Bảo mật dữ liệu **XONG**. Backend lint 0 + `go test -race` xanh (RLS test chạy PG thật); frontend `tsc` 0 + vitest xanh.
 - **Phase:** Tuần 3 — Thanh toán VietQR phi lưu ký **XONG** (3/3). Backend lint 0 + `go test -race` xanh, 179 PASS, 0 SKIP. API tạo hold `POST /api/holds` + `Idempotency-Key` + báo giá cọc phía server (006) + FK tổng hợp tenant (007) + API Host nhập giá/override xong.
 - **Phase:** Tuần 4 — Giao diện CTV + Host **XONG** (4/4, plan [06](06_week4_ui_plan.md)). Backend lint 0, `go test -race` 240 PASS 0 SKIP; frontend `pnpm -r exec tsc` 0 lỗi, vitest 44 (cũ) + 44 + 6 + 28 + 19 PASS; `next build` OK; Playwright smoke admin 3/3 + E2E Mini App trên stack thật.
-- **DOING:** Tuần 5 — plan [07_week5_plan.md](07_week5_plan.md) ĐÃ DUYỆT (V1-V12 + X1-X5). TASK 1/6 **XONG**: backend lint 0, `go test -race` 302 PASS 0 SKIP; frontend `tsc` 0, vitest 44 (cũ) + 58 + 6 + 19 + 55 PASS; 2 build OK; E2E stack thật OK.
-- **NEXT:** TASK 2/6 — mời & thu hồi CTV (`ctv_invites`, `POST /api/ctv-invites`, `POST /auth/zalo/join`, `DELETE /api/ctvs/{userId}`), B1 chờ user OK. User: U1-U5 (đặc biệt U2 `cmd/zaloprobe`).
+- **DOING:** Tuần 5 — plan [07_week5_plan.md](07_week5_plan.md) ĐÃ DUYỆT (V1-V12 + X1-X5 + Y1-Y7). TASK 1/6 + 2/6 **XONG**: backend lint 0, `go test -race` 331 PASS 0 SKIP; frontend `tsc` 0, vitest 44 (cũ) + 78 + 6 + 25 + 63 PASS; 2 build OK; E2E stack thật (admin tạo mã -> Mini App join -> thu hồi -> 403) OK.
+- **NEXT:** TASK 3/6 — TrustStay Verify (migration **011**), B1 chờ user OK. User: U1-U5 (U2 `cmd/zaloprobe` chưa chạy; U3 PayOS D3 quyết định V5).
 
 ## Checklist (cập nhật cuối mỗi task)
 ### Tuần 1 — Khóa lõi
@@ -33,7 +33,8 @@
 - [x] T4 3/4: Zalo Mini App CTV (`frontend/apps/ctv-miniapp` + `frontend/packages/api-contract`)
 - [x] T4 4/4: Next.js admin Host (`frontend/apps/host-admin`: lịch, báo cáo cọc, CTV, giá + giá theo ngày; 403 cho CTV)
 - [x] T5 1/6: đổi Zalo access token -> JWT (`POST /auth/zalo/exchange`, `zalo.GraphClient`, `auth.SessionIssuer`, `ratelimit`, migration 009, Mini App `ZaloSessionGate`, `cmd/zaloprobe`)
-- [ ] T5 2/6..6/6 (xem 07) + Tuần 6 (xem 04_roadmap)
+- [x] T5 2/6: mời & thu hồi CTV (migration 010 `ctv_invites`, `POST /api/ctv-invites`, `POST /auth/zalo/join`, `DELETE /api/ctvs/{userId}`, admin `InvitePanel`/`RevokeCtvButton`, Mini App `InviteJoinForm`)
+- [ ] T5 3/6..6/6 (xem 07) + Tuần 6 (xem 04_roadmap)
 
 ## Nhật ký quyết định (append-only, ngắn)
 - 2026-10-26: Postgres `FOR UPDATE` = khóa thật; Redis = guard UX sớm.
@@ -125,6 +126,15 @@
 - 2026-10-27: Mini App: `ZaloSessionGate` + `useZaloSession` — JWT trong ref (RAM), đổi lại bằng token Zalo MỚI khi còn 2' theo giờ server; lỗi mạng/5xx/429 -> backoff 1..30s (đang dùng thì giữ app), 401/SDK lỗi -> nút Thử lại, 403 -> màn mã mời. `pickLoginMode`: trong Zalo = exchange thật; bản build ngoài Zalo = "Mở trong Zalo" (DevTokenGate bị loại khỏi bundle prod nhờ guard `import.meta.env.DEV` literal — đã grep `dist/`); dev ngoài Zalo + `VITE_DEV_ZALO_ACCESS_TOKEN` (token GIẢ cho Graph giả) = luồng exchange cho E2E.
 - 2026-10-27: `cmd/zaloprobe` (U2): token qua stdin, secret qua env; in `http_status/error_code/has_id/id_len/verdict`, không in token/id/tên.
 - 2026-10-27: `tenant.WithHostTx` tách vòng đời txn sang `withScopedTx` dùng chung với `WithUserTx` (SQL + thứ tự không đổi, test cũ xanh).
+- 2026-10-27: (user duyệt) TASK 2/6 Y1-Y7 theo khuyến nghị. Migration đánh số **010** (009 đã ship); TrustStay (07 §4) -> **011**.
+- 2026-10-27: Y1/Y2: mã mời `VI` + 10 Crockford (50 bit, 7 byte `crypto/rand` lấy 50 bit thấp, không modulo bias), hiển thị `VI-XXXXX-XXXXX`, TTL 48h, lưu SHA-256 (không pepper). Chuẩn hóa giống nhau ở Go + TS: bỏ khoảng trắng/`-`, hoa, sau `VI` thì O->0, I/L->1; ký tự khác -> sai.
+- 2026-10-27: Y3: `ctv_invites` FORCE RLS: `host_isolation` (FOR ALL) + `redeem_select`/`redeem_update` theo `app.invite_code_sha256` (hex). `tenant.WithRedeemTx` = 1 txn: set user + host 0 + hash -> UPDATE tiêu mã RETURNING host_id -> `enterHost` -> upsert `host_members` -> COMMIT; lỗi bất kỳ -> rollback, mã KHÔNG bị tiêu. `withScopedTx` nhận nhiều arg.
+- 2026-10-27: Y4: upsert `ON CONFLICT DO UPDATE ... WHERE role='ctv' AND revoked_at IS NOT NULL` -> CTV bị thu hồi dùng mã mới = kích hoạt lại + đổi tên; dòng đang hoạt động (CTV hoặc Host) -> 409 `already_member`, mã còn nguyên. 2 join đồng thời cùng mã: UPDATE ... `used_at IS NULL` chờ row lock -> đúng 1 thành công (test PG thật 6 goroutine).
+- 2026-10-27: Y5: ≤ 20 mã chưa dùng còn hạn/Host -> 409 `too_many_invites`; `pg_advisory_xact_lock(hashtextextended('villasync:ctv_invites:'||host,0))` tuần tự hóa tạo mã cùng Host. Mã chỉ trong response 201 (`no-store`), không log.
+- 2026-10-27: Y6: `DELETE /api/ctvs/{userId}` chỉ Host, chỉ dòng `role='ctv'`, `revoked_at = COALESCE(revoked_at, now())` (idempotent 204), không có/host khác/dòng Host -> 404, id sai -> 400. Log theo route pattern (path chứa Zalo id). Hold của CTV giữ nguyên; JWT cũ sống ≤ 15' (K3).
+- 2026-10-27: Y7: `POST /auth/zalo/join {accessToken, code, displayName}` -> 200 session (cùng `writeSession` với exchange); mã sai dạng -> 400 `invite_invalid` TRƯỚC Graph (không tốn call); sai/hết hạn/đã dùng -> cùng 400 `invite_invalid`; tên trim 1..80 rune, không ký tự điều khiển. Log không có mã/hash/tên/Zalo id.
+- 2026-10-27: Admin: `InvitePanel` (mã 1 lần + hạn giờ VN + sao chép, khóa nút khi đang tạo), `RevokeCtvButton` 2 bước (Thu hồi -> Xác nhận/Hủy) rồi tải lại danh sách. Mini App: `NotMemberScreen` + `InviteJoinForm` (kiểm cục bộ trước khi gửi); `useZaloSession.join` dùng token Zalo MỚI; 409 -> exchange thường.
+- 2026-10-27: Sửa test do session viết: `session_gate.test.tsx` 2 chỗ `findByText(/mã mời/)` -> tiêu đề "Chưa có quyền vào lịch" (regex khớp thêm nút "Vào bằng mã mời"); `session_test_server.ts` định tuyến thêm `/auth/zalo/join` (cùng hàng đợi, thêm `joinBodies`).
 
 ## Câu hỏi mở / chờ quyết
 - (T5, user làm) U1 đăng ký Zalo App/Mini App + App Secret; U2 chạy `cmd/zaloprobe`; U3 PayOS D3; U4 xác nhận trường khai báo lưu trú (Luật Cư trú 68/2020/QH14 Điều 30); U5 quyền + hành vi lưu ảnh của `scanQRCode`.
@@ -134,6 +144,7 @@
 - (T4 nợ) Chưa có API ghi `host_members` (seed bằng SQL); Week 5 cùng Zalo login.
 - (T5 1/6) U2: chạy `ZALO_APP_SECRET=... go run ./cmd/zaloprobe < token.txt` trên máy có token Mini App thật; `verdict=unexpected_shape` -> sửa adapter `internal/zalo` trước khi bật prod.
 - (T5 1/6) Token Zalo của Mini App có lưu/thu hồi phía Zalo không (getAccessToken mỗi 13')? Nếu Zalo rate-limit Graph `me` -> cân nhắc cache theo hash token ≤ TTL JWT.
+- (T5 2/6 nợ W6) Xem/hủy mã mời đang chờ; deep link Mini App kèm mã (`getRouteParams`); denylist Redis nếu cần thu hồi tức thì (< 15').
 - Prod: app kết nối bằng role nào? Phải NOSUPERUSER + NOBYPASSRLS (owner OK nhờ FORCE).
 - Auth: middleware chỉ verify JWT; membership kiểm lúc exchange (K3 ≤ 15'). Nếu cần thu hồi tức thì -> denylist Redis theo sub (chưa làm).
 - WASM QR decoder: zxing-wasm hay tự build (Rust/zbar)? Interface `PixelDecoder<string>` đã sẵn.

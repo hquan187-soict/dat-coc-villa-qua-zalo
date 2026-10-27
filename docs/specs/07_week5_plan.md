@@ -1,4 +1,4 @@
-# 07 — Tuần 5: Đăng nhập thật + TrustStay Verify + Check-in CCCD + Observability (plan, ĐÃ DUYỆT 2026-10-27 — V1-V12 + X1-X5; TASK 1/6 XONG, xem STATE)
+# 07 — Tuần 5: Đăng nhập thật + TrustStay Verify + Check-in CCCD + Observability (plan, ĐÃ DUYỆT 2026-10-27 — V1-V12 + X1-X5 + Y1-Y7; TASK 1/6, 2/6 XONG, xem STATE)
 
 > Quy trình mỗi task: B1 plan (chờ OK) -> B2 test ĐỎ -> B3 code XANH -> B4 verify -> B5 STATE.md.
 > Thứ tự theo rủi ro: 1/6 đăng nhập CTV (bảo mật) -> 2/6 mời/thu hồi CTV -> 3/6 TrustStay -> 4/6 check-in -> 5/6 metrics -> 6/6 đăng nhập Host web.
@@ -66,7 +66,7 @@ API: `POST /api/ctv-invites` (Host) · `POST /auth/zalo/join` (rate limit; dùng
 
 ## 4. TASK 3/6 — TrustStay Verify
 
-Migration 010 `010_truststay.sql` (theo luật 007 nếu thêm FK trên bảng FORCE RLS): `host_bank_accounts` + `verify_code_sha256 BYTEA`, `verify_expires_at`, `revoked_at`; `truststay_badges(id BIGSERIAL, host_id, property_id, created_at, revoked_at)` FORCE RLS + FK `(property_id, host_id)`.
+Migration **011** `011_truststay.sql` (010 = `ctv_invites`, TASK 2) (theo luật 007 nếu thêm FK trên bảng FORCE RLS): `host_bank_accounts` + `verify_code_sha256 BYTEA`, `verify_expires_at`, `revoked_at`; `truststay_badges(id BIGSERIAL, host_id, property_id, created_at, revoked_at)` FORCE RLS + FK `(property_id, host_id)`.
 
 | API | Mô tả |
 |---|---|

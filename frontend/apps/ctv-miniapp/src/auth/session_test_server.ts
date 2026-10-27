@@ -1,6 +1,7 @@
 /**
  * Test double for the login flow: a Zalo port handing out numbered fake tokens and a FetchFn
- * that answers /auth/zalo/exchange from a queue and /api/me from the bearer it receives.
+ * that answers /auth/zalo/exchange and /auth/zalo/join from one queue (in call order) and /api/me
+ * from the bearer it receives.
  */
 import { vi } from "vitest";
 import type { FetchFn } from "@villasync/api-contract";
@@ -26,12 +27,14 @@ export function sessionBody(token: string, serverTimeMs: number, hostId = 7, rol
 
 export function loginServer(...replies: ExchangeReply[]) {
   const exchangeBodies: unknown[] = [];
+  const joinBodies: unknown[] = [];
   const bearers: string[] = [];
   const fetchFn = vi.fn<FetchFn>(async (url, init) => {
-    if (url.endsWith("/auth/zalo/exchange")) {
-      exchangeBodies.push(JSON.parse(String(init.body)));
+    const isJoin = url.endsWith("/auth/zalo/join");
+    if (isJoin || url.endsWith("/auth/zalo/exchange")) {
+      (isJoin ? joinBodies : exchangeBodies).push(JSON.parse(String(init.body)));
       const next = replies.shift();
-      if (next === undefined) throw new Error("exchange gọi quá số lần dự kiến");
+      if (next === undefined) throw new Error("auth gọi quá số lần dự kiến");
       if (next === "network_error") throw new TypeError("Failed to fetch");
       return new Response(JSON.stringify(next.body), { status: next.status, headers: { "Content-Type": "application/json" } });
     }
@@ -39,5 +42,5 @@ export function loginServer(...replies: ExchangeReply[]) {
     bearers.push(auth);
     return new Response(JSON.stringify({ sub: "5550001", hostId: 7, role: "ctv" }), { status: 200, headers: { "Content-Type": "application/json" } });
   });
-  return { fetchFn, exchangeBodies, bearers, pending: () => replies.length };
+  return { fetchFn, exchangeBodies, joinBodies, bearers, pending: () => replies.length };
 }

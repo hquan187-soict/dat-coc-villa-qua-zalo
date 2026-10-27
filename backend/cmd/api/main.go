@@ -4,6 +4,7 @@ package main
 
 import (
 	"context"
+	"crypto/rand"
 	"fmt"
 	"log/slog"
 	"net"
@@ -97,6 +98,8 @@ func buildRouter(cfg apiConfig, pool *pgxpool.Pool, rdb *redis.Client, log *slog
 			payment.NewHoldStatusHandler(pool, log),
 			catalog.NewHandler(pool, locker, log),
 			members.NewHandler(pool, log),
+			members.NewInviteHandler(members.NewInviteStore(pool, rand.Reader), log),
+			members.NewRevokeHandler(pool, log),
 			report.NewHandler(pool, log),
 			pricing.NewHandler(pool, log),
 			checkin.NewHandler(vault, &checkin.PGStore{DB: pool}, log),

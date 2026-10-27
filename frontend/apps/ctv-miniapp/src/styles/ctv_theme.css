@@ -36,3 +36,5 @@
 .ctv-token { width: 100%; font-size: 16px; font-family: ui-monospace, monospace; }
 .ctv-host-list { list-style: none; margin: 12px 0; padding: 0; display: grid; gap: 10px; }
 .ctv-host-list button { min-height: 56px; }
+.ctv-invite { display: grid; gap: 12px; margin: 12px 0; }
+.ctv-invite input { font-size: 18px; min-height: 48px; }

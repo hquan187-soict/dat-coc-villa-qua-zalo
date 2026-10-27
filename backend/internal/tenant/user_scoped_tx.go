@@ -24,5 +24,5 @@ func WithUserTx(ctx context.Context, db TxBeginner, userID string, fn func(ctx c
 	if !userIDPattern.MatchString(userID) {
 		return ErrInvalidUserID
 	}
-	return withScopedTx(ctx, db, SetUserSQL, userID, "user", fn)
+	return withScopedTx(ctx, db, "user", SetUserSQL, []any{userID}, fn)
 }

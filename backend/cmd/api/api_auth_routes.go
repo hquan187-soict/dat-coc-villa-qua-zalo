@@ -1,6 +1,7 @@
 package main
 
 import (
+	"crypto/rand"
 	"log/slog"
 	"net/http"
 	"time"
@@ -36,5 +37,6 @@ func authRoutes(cfg apiConfig, pool *pgxpool.Pool, rdb *redis.Client, log *slog.
 	clientIP := ratelimit.NewClientIP(cfg.TrustedProxies)
 	guard := func(next http.Handler) http.Handler { return ratelimit.Middleware(limiter, clientIP, log, next) }
 	exchange := auth.NewZaloExchangeHandler(graph, members.NewMembershipStore(pool), cfg.ZaloLogin.Issuer, log)
-	return []server.Registrar{exchange}, guard, nil
+	join := auth.NewZaloJoinHandler(graph, members.NewInviteStore(pool, rand.Reader), cfg.ZaloLogin.Issuer, log)
+	return []server.Registrar{exchange, join}, guard, nil
 }

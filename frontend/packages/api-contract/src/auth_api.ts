@@ -15,23 +15,29 @@ const instantSchema = z.iso.datetime({ offset: true });
 export const hostChoiceSchema = z.object({ hostId: hostIdSchema, hostName: z.string().min(1).max(200), role: roleSchema });
 export type HostChoice = z.infer<typeof hostChoiceSchema>;
 
+export const zaloSessionSchema = z.object({
+  kind: z.literal("session"),
+  token: z.string().min(1).max(4096),
+  expiresAt: instantSchema,
+  serverTime: instantSchema,
+  hostId: hostIdSchema,
+  role: roleSchema,
+});
+export type ZaloSession = z.infer<typeof zaloSessionSchema>;
+
 export const exchangeResultSchema = z.discriminatedUnion("kind", [
-  z.object({
-    kind: z.literal("session"),
-    token: z.string().min(1).max(4096),
-    expiresAt: instantSchema,
-    serverTime: instantSchema,
-    hostId: hostIdSchema,
-    role: roleSchema,
-  }),
+  zaloSessionSchema,
   z.object({ kind: z.literal("choose_host"), hosts: z.array(hostChoiceSchema).min(2).max(20) }),
 ]);
 export type ExchangeResult = z.infer<typeof exchangeResultSchema>;
-export type ZaloSession = Extract<ExchangeResult, { kind: "session" }>;
 
 /** Invalid input throws RangeError before any request (the token is not echoed). */
-export async function exchangeZaloToken(client: ApiClient, accessToken: string, hostId?: number): Promise<Timed<ExchangeResult>> {
+export function assertZaloToken(accessToken: string): void {
   if (accessToken.length > MAX_ZALO_TOKEN || !ZALO_TOKEN_PATTERN.test(accessToken)) throw new RangeError("accessToken is not a Zalo token");
+}
+
+export async function exchangeZaloToken(client: ApiClient, accessToken: string, hostId?: number): Promise<Timed<ExchangeResult>> {
+  assertZaloToken(accessToken);
   if (hostId !== undefined) assertPositiveId(hostId, "hostId");
   const anonymous: ApiClient = { ...client, getToken: () => null };
   const body = hostId === undefined ? { accessToken } : { accessToken, hostId };

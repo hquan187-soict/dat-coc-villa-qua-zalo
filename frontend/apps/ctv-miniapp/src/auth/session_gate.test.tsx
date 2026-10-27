@@ -55,7 +55,7 @@ describe("ZaloSessionGate", () => {
   it("403 not_member -> màn nhờ chủ nhà gửi mã mời, không vào app", async () => {
     const srv = loginServer({ status: 403, body: { error: "not_member" } });
     mount(fakeZaloPort(), srv.fetchFn);
-    expect(await screen.findByText(/mã mời/)).toBeTruthy();
+    expect(await screen.findByText("Chưa có quyền vào lịch")).toBeTruthy();
     expect(screen.queryByText(/Vào app/)).toBeNull();
   });
 
@@ -95,7 +95,7 @@ describe("ZaloSessionGate", () => {
     mount(fakeZaloPort(), srv.fetchFn);
     await screen.findByText(/Vào app/);
     await act(() => vi.advanceTimersByTimeAsync(13 * 60_000 + 1_000));
-    expect(await screen.findByText(/mã mời/)).toBeTruthy();
+    expect(await screen.findByText("Chưa có quyền vào lịch")).toBeTruthy();
     expect(screen.queryByText(/Vào app/)).toBeNull();
   });
 

@@ -25,14 +25,14 @@ interface Props {
 }
 
 export function ZaloSessionGate({ port, fetchFn, baseUrl, clock, children }: Props) {
-  const { view, api, choose, retry } = useZaloSession({ port, fetchFn, baseUrl, clock });
+  const { view, api, choose, retry, join } = useZaloSession({ port, fetchFn, baseUrl, clock });
   switch (view.status) {
     case "ready":
       return <>{children(api, { hostId: view.hostId, role: view.role })}</>;
     case "choose_host":
       return <ChooseHostScreen hosts={view.hosts} onChoose={choose} />;
     case "not_member":
-      return <NotMemberScreen onRetry={retry} />;
+      return <NotMemberScreen onRetry={retry} onJoin={join} />;
     case "failed":
       return (
         <Box p={4} className="ctv-login">

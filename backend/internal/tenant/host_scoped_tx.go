@@ -30,11 +30,11 @@ func WithHostTx(ctx context.Context, db TxBeginner, hostID int64, fn func(ctx co
 	if hostID <= 0 {
 		return ErrInvalidHostID
 	}
-	return withScopedTx(ctx, db, SetHostSQL, strconv.FormatInt(hostID, 10), "host", fn)
+	return withScopedTx(ctx, db, "host", SetHostSQL, []any{strconv.FormatInt(hostID, 10)}, fn)
 }
 
-// withScopedTx = BEGIN -> setSQL(arg) -> fn -> COMMIT, shared by the host and user scopes.
-func withScopedTx(ctx context.Context, db TxBeginner, setSQL, arg, scope string, fn func(ctx context.Context, tx pgx.Tx) error) (err error) {
+// withScopedTx = BEGIN -> setSQL(args) -> fn -> COMMIT, shared by the host, user and redeem scopes.
+func withScopedTx(ctx context.Context, db TxBeginner, scope, setSQL string, args []any, fn func(ctx context.Context, tx pgx.Tx) error) (err error) {
 	tx, err := db.Begin(ctx)
 	if err != nil {
 		return fmt.Errorf("begin %s txn: %w", scope, err)
@@ -48,7 +48,7 @@ func withScopedTx(ctx context.Context, db TxBeginner, setSQL, arg, scope string,
 			err = errors.Join(err, fmt.Errorf("rollback: %w", rbErr))
 		}
 	}()
-	if _, err = tx.Exec(ctx, setSQL, arg); err != nil {
+	if _, err = tx.Exec(ctx, setSQL, args...); err != nil {
 		return fmt.Errorf("set rls %s: %w", scope, err)
 	}
 	if err = fn(ctx, tx); err != nil {
