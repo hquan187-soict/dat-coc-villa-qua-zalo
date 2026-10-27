@@ -1,4 +1,4 @@
-# 06 — Tuần 4: Giao diện CTV + Host (plan, CHỜ DUYỆT 2026-10-27)
+# 06 — Tuần 4: Giao diện CTV + Host (plan, user DUYỆT W0-W11 2026-10-27)
 
 > Quy trình mỗi task: B1 plan (chờ OK) -> B2 test ĐỎ -> B3 code XANH -> B4 verify -> B5 STATE.md.
 > Thứ tự: TASK 1/4 backend nền -> 2/4 API đọc -> 3/4 Mini App CTV -> 4/4 admin Host.
@@ -40,7 +40,7 @@ Sửa đúng = tính chiếm dụng từ `bookings` giao khoảng đêm. Việc 
 | W10 | Trạng thái hold trả về | suy ra: `CONFIRMED` nếu status CONFIRMED; `LATE_PAYMENT` nếu flag LATE; `EXPIRED` nếu ACTIVE và `now ≥ hard`; còn lại `ACTIVE` (+ `payable = now < soft && còn thiếu`) | **Như vậy**; kèm `serverTime` (ms) để countdown |
 | W11 | Countdown | offset = `serverTime − (t0+t1)/2` (bù RTT), cập nhật mỗi lần poll; POST dùng header `Date` | **Như vậy**; render `Asia/Ho_Chi_Minh`, `Intl.NumberFormat('vi-VN',{currency:'VND'})` |
 
-Phiên bản npm: bản ổn định mới nhất phát hành ≤ 2026-10-13 (≥ 2 tuần): `react/react-dom 19.3.0`, `@types/react(-dom) 19.3.0`,
+Phiên bản npm: bản ổn định mới nhất phát hành ≤ 2026-10-13 (≥ 2 tuần): `react/react-dom 19.3.0` (admin; Mini App = 18.3.1 vì zmp-ui, xem STATE), `@types/react(-dom) 19.3.0`,
 `next 16.4.0`, `vite 8.3.4`, `@vitejs/plugin-react 6.1.2`, `zmp-sdk 2.53.1`. Ghim chính xác (không `^`). Context7/source tra API trước khi code.
 
 ## 2. TASK 1/4 — Backend nền

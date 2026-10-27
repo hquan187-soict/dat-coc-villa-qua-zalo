@@ -92,7 +92,7 @@ func (h *HoldCreateHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if replayed {
 		w.Header().Set(idempotentReplayedHeader, "true")
 	}
-	h.write(w, r, http.StatusCreated, holdPaymentQRResponse(hold))
+	h.write(w, r, http.StatusCreated, newHoldPaymentQRResponse(hold, now))
 }
 
 // reject answers a client error with a fixed code; nothing from the request is echoed.

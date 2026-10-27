@@ -25,7 +25,7 @@
 - **CV:** "non-custodial payment, EMVCo QR codec, signed webhook (compliant NĐ 52/2024)".
 
 ## Tuần 4 — Giao diện CTV + Host
-- Zalo Mini App (zmp-sdk): lịch CTV, nút giữ căn + countdown 15', trạng thái booking ([ctv-calendar](../../frontend/src/features/ctv-calendar/)).
+- Zalo Mini App (zmp-sdk): lịch CTV, nút giữ căn + countdown 15', trạng thái booking ([ctv-calendar](../../frontend/apps/ctv-miniapp/src/features/ctv-calendar/)).
 - Next.js admin: Host xem lịch, báo cáo cọc, danh sách CTV.
 - **Test:** `pnpm tsc --noEmit` + component test luồng reserve.
 - **CV:** "Zalo Mini App + Next.js App Router, strict TS".

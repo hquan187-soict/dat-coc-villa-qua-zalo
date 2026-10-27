@@ -30,6 +30,14 @@ type holdPaymentQRResponse struct {
 	QR            string    `json:"qr"`
 	SoftExpiresAt time.Time `json:"softExpiresAt"`
 	HardExpiresAt time.Time `json:"hardExpiresAt"`
+	// ServerTime = the instant the expiries were computed from (ms precision; the Date header
+	// is whole seconds), so the UI countdown starts on server time (W11).
+	ServerTime time.Time `json:"serverTime"`
+}
+
+func newHoldPaymentQRResponse(q HoldPaymentQR, now time.Time) holdPaymentQRResponse {
+	return holdPaymentQRResponse{HoldID: q.HoldID, PaymentRef: q.PaymentRef, Amount: q.Amount, TotalAmount: q.TotalAmount,
+		QR: q.QR, SoftExpiresAt: q.SoftExpiresAt, HardExpiresAt: q.HardExpiresAt, ServerTime: now}
 }
 
 // HoldPaymentQRHandler serves the deposit/remainder VietQR for a hold. Logs carry hold_id +
@@ -79,7 +87,8 @@ func (h *HoldPaymentQRHandler) ServeHTTP(w http.ResponseWriter, r *http.Request)
 		}
 		owner = sub
 	}
-	qr, err := BuildHoldPaymentQR(r.Context(), h.db, hostID, holdID, req.BankAccountID, owner, h.now())
+	now := h.now()
+	qr, err := BuildHoldPaymentQR(r.Context(), h.db, hostID, holdID, req.BankAccountID, owner, now)
 	switch {
 	case errors.Is(err, ErrHoldNotFound):
 		h.reject(w, r, holdID, http.StatusNotFound, "hold_not_found")
@@ -97,7 +106,7 @@ func (h *HoldPaymentQRHandler) ServeHTTP(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	h.log.InfoContext(r.Context(), "payment qr issued", "hold_id", holdID, "status", http.StatusOK)
-	h.write(w, r, http.StatusOK, holdPaymentQRResponse(qr))
+	h.write(w, r, http.StatusOK, newHoldPaymentQRResponse(qr, now))
 }
 
 // reject answers a client error with a fixed code; nothing from the request is echoed.

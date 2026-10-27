@@ -10,8 +10,8 @@
 - **Phase:** Tuần 1 — Khóa lõi **XONG** ([04_roadmap](04_roadmap_6weeks.md)). Toàn backend: `golangci-lint` 0 issues + `go test -race ./...` xanh.
 - **Phase:** Tuần 2 — Bảo mật dữ liệu **XONG**. Backend lint 0 + `go test -race` xanh (RLS test chạy PG thật); frontend `tsc` 0 + vitest xanh.
 - **Phase:** Tuần 3 — Thanh toán VietQR phi lưu ký **XONG** (3/3). Backend lint 0 + `go test -race` xanh, 179 PASS, 0 SKIP. API tạo hold `POST /api/holds` + `Idempotency-Key` + báo giá cọc phía server (006) + FK tổng hợp tenant (007) + API Host nhập giá/override xong.
-- **DOING:** Tuần 4 — plan [06_week4_ui_plan.md](06_week4_ui_plan.md) (W0-W11 user duyệt 2026-10-27). TASK 1/4 backend nền **XONG**; TASK 2/4 W0 + 008 + API đọc **XONG** (lint 0, `go test -race` 237 PASS, 0 SKIP). Toolchain: pnpm 12.15.0, Node 22.22.0.
-- **NEXT:** TASK 3/4 — Zalo Mini App CTV (pnpm workspace W1 + `packages/api-contract` + `apps/ctv-miniapp`). Song song: user kiểm PayOS sandbox (05 §1a D3 + webhook test `confirmWebhook` vs cửa sổ 5') -> chốt nguồn QR. Sau đó Tuần 4 ([04_roadmap](04_roadmap_6weeks.md)); nợ: middleware auth gắn `tenant.WithHostID` + `tenant.WithRole` (Host vs CTV); trang admin Tuần 4 gọi API giá. Plan Tuần 3: [05_week3_payment_plan.md](05_week3_payment_plan.md). Nợ T2: auth middleware gắn `tenant.WithHostID`; build WASM QR decoder thật.
+- **DOING:** Tuần 4 — plan [06_week4_ui_plan.md](06_week4_ui_plan.md) (W0-W11 user duyệt 2026-10-27). TASK 1/4 backend nền **XONG**; TASK 2/4 W0 + 008 + API đọc **XONG**; TASK 3/4 Mini App CTV **XONG** (backend lint 0, `-race` 240 PASS 0 SKIP; frontend tsc 0, vitest 44+25+33 PASS; E2E Chromium thật OK). Toolchain: pnpm 12.15.0, Node 22.22.0.
+- **NEXT:** TASK 4/4 — Next.js admin Host (`apps/host-admin`: lịch, báo cáo cọc, CTV, form giá). Song song: user kiểm PayOS sandbox (05 §1a D3 + webhook test `confirmWebhook` vs cửa sổ 5') -> chốt nguồn QR. Sau đó Tuần 4 ([04_roadmap](04_roadmap_6weeks.md)); nợ: middleware auth gắn `tenant.WithHostID` + `tenant.WithRole` (Host vs CTV); trang admin Tuần 4 gọi API giá. Plan Tuần 3: [05_week3_payment_plan.md](05_week3_payment_plan.md). Nợ T2: auth middleware gắn `tenant.WithHostID`; build WASM QR decoder thật.
 
 ## Checklist (cập nhật cuối mỗi task)
 ### Tuần 1 — Khóa lõi
@@ -29,7 +29,7 @@
 - [x] T3: cọc thiếu -> remainder QR + `POST /api/holds/{id}/payment-qr` (`payment.HoldPaymentQRHandler`, `NewPaymentRef`, `httpjson.DecodeStrict`)
 - [x] T4 1/4: `cmd/api` (router, timeouts, graceful shutdown) + middleware JWT EdDSA (K1-K5) + `GET /api/me` + CORS + `cmd/devtoken`
 - [x] T4 2/4: W0 chiếm dụng theo đêm + migration 008 + `GET /api/properties`, `/api/properties/{id}/availability`, `/api/holds/{id}`, `/api/ctvs`, `/api/reports/deposits`
-- [ ] T4 3/4: Zalo Mini App CTV
+- [x] T4 3/4: Zalo Mini App CTV (`frontend/apps/ctv-miniapp` + `frontend/packages/api-contract`)
 - [ ] T4 4/4: Next.js admin Host
 - [ ] Tuần 5-6 (xem 04_roadmap)
 
@@ -100,8 +100,16 @@
 - 2026-10-27: Báo cáo cọc: ngày VN bao gồm 2 đầu (≤ 366 ngày), keyset `(created_at,id) DESC`, cursor base64url, limit 1..200; không có guestName.
 - 2026-10-27: (user duyệt) Lua acquire: owner KHÁC idem chỉ chặn khi còn trong hard TTL của chính nó (`s:<i>` - soft + hard > now); EXPIRE key-đêm bị hold sau làm mới không còn kéo dài khóa phòng cũ. Release vẫn theo idem -> hold cũ không xóa được bit đã bị ghi đè.
 - 2026-10-27: (user duyệt) `payment-qr`: CTV dùng `selectPayableOwnHoldSQL` (`AND created_by = $2`) -> hold CTV khác = 404; Host giữ SQL cũ (test QR cũ không đổi).
+- 2026-10-27: Frontend = pnpm workspace trong `frontend/` (W1): root (`src/features/zero-image-checkin`, `includeWorkspaceRoot`, vitest chỉ `src/`), `apps/ctv-miniapp`, `packages/api-contract`. Version ghim chính xác qua `catalog:` (phát hành ≤ 2026-10-13); `overrides: vite 8.3.4`.
+- 2026-10-27: Mini App dùng **React 18.3.1** (`catalog:react18`): zmp-ui 1.11.14 build cho React 18 (`react-is ^18`, `@react-spring 9.5.5`). Admin Next.js vẫn React 19.
+- 2026-10-27: Context7 lỗi mạng -> tra API zmp-ui/zmp-sdk từ `node_modules` (typings + ESM). zmp-ui `Page` cần Router -> feature không dùng `Page`, shell bọc `ZMPRouter`. zmp-ui Input label là `<span>` -> thêm `aria-label`.
+- 2026-10-27: zmp-sdk tự gọi `login` khi import và để rejection không bắt ngoài Zalo -> chỉ `import("zmp-sdk")` khi UA chứa `zalo` (giống `appEnv/getEnv` của SDK). Rung = `navigator.vibrate(100)` có guard (zmp `vibrate` cần xin quyền).
+- 2026-10-27: Countdown: header `Date` chỉ chính xác tới giây (E2E thấy `15:01`) -> `POST /api/holds` + `payment-qr` trả thêm `serverTime` (ms, cùng `now` tính expiry); client ưu tiên `serverTime` body, fallback `Date`+500ms; offset bù nửa RTT.
+- 2026-10-27: Idempotency-Key = `crypto.randomUUID()` (fallback 16 byte `getRandomValues` hex), 1 key/lần bấm; giữ khi lỗi mạng/5xx với CÙNG input, bỏ khi 4xx/đổi input; bấm khi đang gửi bị bỏ qua.
+- 2026-10-27: QR render = SVG từ `qrcode` (không canvas). Token dev chỉ trong RAM (`useRef`), xóa ô nhập sau khi gửi, không localStorage.
 
 ## Câu hỏi mở / chờ quyết
+- (T4) `app-config.json` của Mini App mới có `title`; deploy thật cần `zmp-cli` + App ID (user làm trên máy có quyền Zalo).
 - (T4 nợ) Chưa có API ghi `host_members` (seed bằng SQL); Week 5 cùng Zalo login.
 - Zalo login exchange (Zalo token -> JWT nội bộ) = nợ Tuần 5.
 - Prod: app kết nối bằng role nào? Phải NOSUPERUSER + NOBYPASSRLS (owner OK nhờ FORCE).
