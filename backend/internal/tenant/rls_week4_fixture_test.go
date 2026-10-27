@@ -51,6 +51,7 @@ func setupWeek4IT(t *testing.T) *w4Env {
 	api := http.NewServeMux()
 	payment.NewHoldCreateHandler(e.pool, e.locker, log).Register(api)
 	payment.NewHoldStatusHandler(e.pool, log).Register(api)
+	payment.NewHoldPaymentQRHandler(e.pool, log).Register(api)
 	catalog.NewHandler(e.pool, e.locker, log).Register(api)
 	members.NewHandler(e.pool, log).Register(api)
 	report.NewHandler(e.pool, log).Register(api)

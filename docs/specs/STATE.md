@@ -98,10 +98,10 @@
 - 2026-10-27: `GET /api/holds/{id}`: trạng thái suy ra CONFIRMED > LATE_PAYMENT > EXPIRED (hard TTL) > ACTIVE; `payable` = ACTIVE + trước soft + còn thiếu; `serverTime`. CTV chỉ hold của mình (khác -> 404 như host khác).
 - 2026-10-27: Lịch: probe property qua RLS TRƯỚC Redis; held = Redis (bit còn trong hard TTL của CHÍNH nó, đọc `s:<i>`) ∪ hold_locks ACTIVE còn hard TTL, trừ booked. Redis lỗi -> trả từ Postgres + log degraded.
 - 2026-10-27: Báo cáo cọc: ngày VN bao gồm 2 đầu (≤ 366 ngày), keyset `(created_at,id) DESC`, cursor base64url, limit 1..200; không có guestName.
+- 2026-10-27: (user duyệt) Lua acquire: owner KHÁC idem chỉ chặn khi còn trong hard TTL của chính nó (`s:<i>` - soft + hard > now); EXPIRE key-đêm bị hold sau làm mới không còn kéo dài khóa phòng cũ. Release vẫn theo idem -> hold cũ không xóa được bit đã bị ghi đè.
+- 2026-10-27: (user duyệt) `payment-qr`: CTV dùng `selectPayableOwnHoldSQL` (`AND created_by = $2`) -> hold CTV khác = 404; Host giữ SQL cũ (test QR cũ không đổi).
 
 ## Câu hỏi mở / chờ quyết
-- (T4 phát hiện, CHƯA sửa) Redis `EXPIRE` theo key-đêm bị làm mới bởi hold sau trên phòng khác -> bit phòng cũ sống quá 18' của nó và `Acquire` vẫn báo `ROOM_CONFLICT` (lịch đã bỏ qua bit này). Đề xuất: Lua pass 1 coi owner hết hạn khi `s:<i>` + 180 < now. Cần user duyệt (đổi `holdlock`).
-- (T4 nợ) `POST /api/holds/{id}/payment-qr` chưa kiểm `created_by` (CTV cùng Host lấy được QR hold của CTV khác). Sửa = đổi SQL `selectPayableHoldSQL` -> vỡ test QR cũ -> cần duyệt.
 - (T4 nợ) Chưa có API ghi `host_members` (seed bằng SQL); Week 5 cùng Zalo login.
 - Zalo login exchange (Zalo token -> JWT nội bộ) = nợ Tuần 5.
 - Prod: app kết nối bằng role nào? Phải NOSUPERUSER + NOBYPASSRLS (owner OK nhờ FORCE).

@@ -20,6 +20,10 @@ var (
 // Both reads run under RLS: another Host's hold or account is simply invisible.
 const selectPayableHoldSQL = `SELECT payment_ref, status, required_amount, received_amount, soft_expires_at, hard_expires_at FROM hold_locks WHERE id = $1`
 
+// CTV callers: same columns, restricted to holds they created ($2 = JWT sub). Another CTV's
+// hold reads as not found, exactly like another Host's.
+const selectPayableOwnHoldSQL = `SELECT payment_ref, status, required_amount, received_amount, soft_expires_at, hard_expires_at FROM hold_locks WHERE id = $1 AND created_by = $2`
+
 // $1 = 0 -> most recently verified account; otherwise that account, and only if verified.
 const selectVerifiedBankAccountSQL = `SELECT bank_bin, account_no FROM host_bank_accounts WHERE verified_at IS NOT NULL AND ($1::BIGINT = 0 OR id = $1) ORDER BY verified_at DESC, id DESC LIMIT 1`
 
@@ -38,13 +42,18 @@ type HoldPaymentQR struct {
 // renders a VietQR for required - received. No QR after soft TTL (15'): the 3' hard-TTL grace
 // only absorbs late bank webhooks, a transfer started then would be LATE_PAYMENT.
 // Account data never comes from the caller (non-custodial, Decree 52/2024):
-// bankAccountID only selects among the Host's verified rows.
-func BuildHoldPaymentQR(ctx context.Context, db tenant.TxBeginner, hostID, holdID, bankAccountID int64, now time.Time) (HoldPaymentQR, error) {
+// bankAccountID only selects among the Host's verified rows. owner != "" (CTV caller) limits
+// the hold to one that owner created.
+func BuildHoldPaymentQR(ctx context.Context, db tenant.TxBeginner, hostID, holdID, bankAccountID int64, owner string, now time.Time) (HoldPaymentQR, error) {
 	out := HoldPaymentQR{HoldID: holdID}
+	sql, args := selectPayableHoldSQL, []any{holdID}
+	if owner != "" {
+		sql, args = selectPayableOwnHoldSQL, []any{holdID, owner}
+	}
 	err := tenant.WithHostTx(ctx, db, hostID, func(ctx context.Context, tx pgx.Tx) error {
 		var status string
 		var required, received int64
-		err := tx.QueryRow(ctx, selectPayableHoldSQL, holdID).
+		err := tx.QueryRow(ctx, sql, args...).
 			Scan(&out.PaymentRef, &status, &required, &received, &out.SoftExpiresAt, &out.HardExpiresAt)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrHoldNotFound

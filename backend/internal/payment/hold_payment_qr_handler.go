@@ -69,7 +69,17 @@ func (h *HoldPaymentQRHandler) ServeHTTP(w http.ResponseWriter, r *http.Request)
 		return
 	}
 
-	qr, err := BuildHoldPaymentQR(r.Context(), h.db, hostID, holdID, req.BankAccountID, h.now())
+	// A CTV only pays out its own holds; Host (and pre-role callers) see every hold of the tenant.
+	var owner string
+	if role, _ := tenant.RoleFromContext(r.Context()); role == tenant.RoleCTV {
+		sub, okSub := tenant.SubjectFromContext(r.Context())
+		if !okSub {
+			h.reject(w, r, holdID, http.StatusUnauthorized, "unauthorized")
+			return
+		}
+		owner = sub
+	}
+	qr, err := BuildHoldPaymentQR(r.Context(), h.db, hostID, holdID, req.BankAccountID, owner, h.now())
 	switch {
 	case errors.Is(err, ErrHoldNotFound):
 		h.reject(w, r, holdID, http.StatusNotFound, "hold_not_found")
