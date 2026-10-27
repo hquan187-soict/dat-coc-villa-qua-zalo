@@ -29,7 +29,7 @@ func sampleParams() CommitParams {
 	}
 }
 
-// Happy path: FOR UPDATE serialize -> check mask -> UPDATE occupied -> INSERT CONFIRMED -> COMMIT.
+// Happy path: FOR UPDATE serialize -> overlapping bookings for the nights -> INSERT CONFIRMED -> COMMIT.
 func TestCommitBooking_Success(t *testing.T) {
 	mock := newMockDB(t)
 	defer mock.Close()
@@ -40,10 +40,9 @@ func TestCommitBooking_Success(t *testing.T) {
 	mock.ExpectExec(setHostSQL).WithArgs("7").
 		WillReturnResult(pgxmock.NewResult("SELECT", 1))
 	mock.ExpectQuery(selectForUpdateSQL).WithArgs(int64(101)).
-		WillReturnRows(pgxmock.NewRows([]string{"allowed_mask", "occupied_mask"}).
-			AddRow(int64(0b1111_1111), int64(0b0000_0000)))
-	mock.ExpectExec(updateOccupiedSQL).WithArgs(int64(0b0011), int64(101)).
-		WillReturnResult(pgxmock.NewResult("UPDATE", 1))
+		WillReturnRows(pgxmock.NewRows([]string{"allowed_mask"}).AddRow(int64(0b1111_1111)))
+	mock.ExpectQuery(SelectBookedOverlapSQL).WithArgs(int64(101), "2026-10-30", "2026-11-01").
+		WillReturnRows(pgxmock.NewRows([]string{"booked"}).AddRow(int64(0b0000_0000)))
 	mock.ExpectQuery(insertBookingSQL).
 		WithArgs(int64(101), int64(7), "Nguyen Van A", []byte(nil), []byte(nil),
 			"2026-10-30", "2026-11-01", int64(0b0011), int64(500000)).
@@ -62,7 +61,7 @@ func TestCommitBooking_Success(t *testing.T) {
 	}
 }
 
-// Phòng đã bị chiếm (mask trùng occupied) -> ErrRoomUnavailable -> ROLLBACK, không UPDATE/INSERT.
+// Phòng đã bị chiếm trong các đêm yêu cầu -> ErrRoomUnavailable -> ROLLBACK, không INSERT.
 func TestCommitBooking_RoomTaken_Rollback(t *testing.T) {
 	mock := newMockDB(t)
 	defer mock.Close()
@@ -73,8 +72,9 @@ func TestCommitBooking_RoomTaken_Rollback(t *testing.T) {
 	mock.ExpectExec(setHostSQL).WithArgs("7").
 		WillReturnResult(pgxmock.NewResult("SELECT", 1))
 	mock.ExpectQuery(selectForUpdateSQL).WithArgs(int64(101)).
-		WillReturnRows(pgxmock.NewRows([]string{"allowed_mask", "occupied_mask"}).
-			AddRow(int64(0b1111_1111), int64(0b0000_0001))) // bit 0 đã chiếm, request có bit 0
+		WillReturnRows(pgxmock.NewRows([]string{"allowed_mask"}).AddRow(int64(0b1111_1111)))
+	mock.ExpectQuery(SelectBookedOverlapSQL).WithArgs(int64(101), "2026-10-30", "2026-11-01").
+		WillReturnRows(pgxmock.NewRows([]string{"booked"}).AddRow(int64(0b0000_0001))) // bit 0 đã chiếm, request có bit 0
 	mock.ExpectRollback()
 
 	_, err := CommitBooking(ctx, mock, p)

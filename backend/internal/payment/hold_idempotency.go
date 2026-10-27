@@ -41,10 +41,12 @@ func holdKeyLockID(hostID int64, key string) int64 {
 
 // holdRequestHash fingerprints the normalized client input: rooms as a mask (order-free),
 // trimmed guest name. Nights derive from the dates; the deposit is quoted server-side, so a
-// price change between retries never turns a genuine retry into a 422.
+// price change between retries never turns a genuine retry into a 422. The creator is part of
+// the fingerprint: another CTV reusing a key gets 422, never a replay of someone else's hold.
 func holdRequestHash(p HoldParams) []byte {
 	canon := strconv.FormatInt(p.PropertyID, 10) + "|" + strconv.FormatUint(p.RoomMask, 10) + "|" +
-		p.CheckIn + "|" + p.CheckOut + "|" + p.GuestName + "|" + strconv.FormatInt(p.BankAccountID, 10)
+		p.CheckIn + "|" + p.CheckOut + "|" + p.GuestName + "|" + strconv.FormatInt(p.BankAccountID, 10) +
+		"|" + p.CreatedBy
 	sum := sha256.Sum256([]byte(canon))
 	return sum[:]
 }

@@ -10,8 +10,8 @@
 - **Phase:** Tuần 1 — Khóa lõi **XONG** ([04_roadmap](04_roadmap_6weeks.md)). Toàn backend: `golangci-lint` 0 issues + `go test -race ./...` xanh.
 - **Phase:** Tuần 2 — Bảo mật dữ liệu **XONG**. Backend lint 0 + `go test -race` xanh (RLS test chạy PG thật); frontend `tsc` 0 + vitest xanh.
 - **Phase:** Tuần 3 — Thanh toán VietQR phi lưu ký **XONG** (3/3). Backend lint 0 + `go test -race` xanh, 179 PASS, 0 SKIP. API tạo hold `POST /api/holds` + `Idempotency-Key` + báo giá cọc phía server (006) + FK tổng hợp tenant (007) + API Host nhập giá/override xong.
-- **DOING:** Tuần 4 — plan [06_week4_ui_plan.md](06_week4_ui_plan.md) (W0-W11 user duyệt 2026-10-27). TASK 1/4 backend nền **XONG** (lint 0, `go test -race` 215 PASS, 0 SKIP). Toolchain: pnpm 12.15.0, Node 22.22.0.
-- **NEXT:** TASK 2/4 — W0 chiếm dụng theo đêm (sửa 5 test pgxmock cũ, đã được duyệt) + migration 008 + API đọc (properties, availability, holds/{id}, ctvs, reports/deposits). Song song: user kiểm PayOS sandbox (05 §1a D3 + webhook test `confirmWebhook` vs cửa sổ 5') -> chốt nguồn QR. Sau đó Tuần 4 ([04_roadmap](04_roadmap_6weeks.md)); nợ: middleware auth gắn `tenant.WithHostID` + `tenant.WithRole` (Host vs CTV); trang admin Tuần 4 gọi API giá. Plan Tuần 3: [05_week3_payment_plan.md](05_week3_payment_plan.md). Nợ T2: auth middleware gắn `tenant.WithHostID`; build WASM QR decoder thật.
+- **DOING:** Tuần 4 — plan [06_week4_ui_plan.md](06_week4_ui_plan.md) (W0-W11 user duyệt 2026-10-27). TASK 1/4 backend nền **XONG**; TASK 2/4 W0 + 008 + API đọc **XONG** (lint 0, `go test -race` 237 PASS, 0 SKIP). Toolchain: pnpm 12.15.0, Node 22.22.0.
+- **NEXT:** TASK 3/4 — Zalo Mini App CTV (pnpm workspace W1 + `packages/api-contract` + `apps/ctv-miniapp`). Song song: user kiểm PayOS sandbox (05 §1a D3 + webhook test `confirmWebhook` vs cửa sổ 5') -> chốt nguồn QR. Sau đó Tuần 4 ([04_roadmap](04_roadmap_6weeks.md)); nợ: middleware auth gắn `tenant.WithHostID` + `tenant.WithRole` (Host vs CTV); trang admin Tuần 4 gọi API giá. Plan Tuần 3: [05_week3_payment_plan.md](05_week3_payment_plan.md). Nợ T2: auth middleware gắn `tenant.WithHostID`; build WASM QR decoder thật.
 
 ## Checklist (cập nhật cuối mỗi task)
 ### Tuần 1 — Khóa lõi
@@ -28,7 +28,7 @@
 - [x] T3: webhook PayOS ký số (timestamp trong phần ký) end-to-end + migration 004 (`payment.DepositWebhookHandler`, test PG thật: 2 webhook trùng -> 1 booking, ref chéo host -> không ghi)
 - [x] T3: cọc thiếu -> remainder QR + `POST /api/holds/{id}/payment-qr` (`payment.HoldPaymentQRHandler`, `NewPaymentRef`, `httpjson.DecodeStrict`)
 - [x] T4 1/4: `cmd/api` (router, timeouts, graceful shutdown) + middleware JWT EdDSA (K1-K5) + `GET /api/me` + CORS + `cmd/devtoken`
-- [ ] T4 2/4: W0 + migration 008 + API đọc
+- [x] T4 2/4: W0 chiếm dụng theo đêm + migration 008 + `GET /api/properties`, `/api/properties/{id}/availability`, `/api/holds/{id}`, `/api/ctvs`, `/api/reports/deposits`
 - [ ] T4 3/4: Zalo Mini App CTV
 - [ ] T4 4/4: Next.js admin Host
 - [ ] Tuần 5-6 (xem 04_roadmap)
@@ -92,9 +92,17 @@
 - 2026-10-27: Router: `/api/` = CORS -> auth -> timeout 10s ctx; `/webhooks/` ngoài auth; `GET /healthz`. Preflight trả TRƯỚC auth; origin chính xác (prod chỉ https), không Allow-Credentials, expose `Date, Idempotent-Replayed`.
 - 2026-10-27: Graceful: `errgroup` Serve + Shutdown(20s); request ctx tách khỏi tín hiệu (`WithoutCancel`) để drain không bị cắt. Server timeouts 5/10/15/60s, header ≤ 64 KB, Authorization ≤ 4 KB.
 - 2026-10-27: `cmd/devtoken`: `-gen-key` tạo seed 0600 `O_EXCL` (không ghi đè) chỉ in `kid:pub`; ký từ `-key-file`/`DEVTOKEN_PRIVATE_KEY`. `.gitignore` `*.key`.
+- 2026-10-27: W0 làm: `booking.BookedMask` = `bit_or(room_mask)` bookings CONFIRMED giao `[in,out)`; `CommitBookingTx` = `SELECT allowed_mask ... FOR UPDATE` rồi câu RIÊNG đọc chiếm dụng (READ COMMITTED: subquery trong câu FOR UPDATE dùng snapshot cũ sau khi chờ lock -> double-book). Bỏ ghi `occupied_mask` (cột còn, drop sau). Test PG thật: 8 commit chồng đêm đồng thời -> đúng 1.
+- 2026-10-27: Sửa 5 test pgxmock cũ cho W0 (user duyệt): `commit_booking_test.go`, `commit_booking_tx_test.go`, `hold_create_fixture_test.go`, `hold_create_idempotency_test.go`, `deposit_webhook_handler_test.go` — chỉ đổi kỳ vọng SQL (mask theo đêm) + thêm arg `created_by`.
+- 2026-10-27: Migration 008: `host_members` (FORCE RLS, PK host_id+user_id), `hold_locks.created_by` (sub JWT, không FK), index báo cáo + lịch. `holdRequestHash` gồm creator -> CTV khác dùng lại key = 422, không replay hold người khác.
+- 2026-10-27: `GET /api/holds/{id}`: trạng thái suy ra CONFIRMED > LATE_PAYMENT > EXPIRED (hard TTL) > ACTIVE; `payable` = ACTIVE + trước soft + còn thiếu; `serverTime`. CTV chỉ hold của mình (khác -> 404 như host khác).
+- 2026-10-27: Lịch: probe property qua RLS TRƯỚC Redis; held = Redis (bit còn trong hard TTL của CHÍNH nó, đọc `s:<i>`) ∪ hold_locks ACTIVE còn hard TTL, trừ booked. Redis lỗi -> trả từ Postgres + log degraded.
+- 2026-10-27: Báo cáo cọc: ngày VN bao gồm 2 đầu (≤ 366 ngày), keyset `(created_at,id) DESC`, cursor base64url, limit 1..200; không có guestName.
 
 ## Câu hỏi mở / chờ quyết
-- (T4 W0) `properties.occupied_mask` không theo đêm -> booking 1 đêm khóa phòng vĩnh viễn. Sửa = chiếm dụng từ `bookings` giao khoảng; vỡ 5 test pgxmock cũ -> chờ user cho phép (06 §0a).
+- (T4 phát hiện, CHƯA sửa) Redis `EXPIRE` theo key-đêm bị làm mới bởi hold sau trên phòng khác -> bit phòng cũ sống quá 18' của nó và `Acquire` vẫn báo `ROOM_CONFLICT` (lịch đã bỏ qua bit này). Đề xuất: Lua pass 1 coi owner hết hạn khi `s:<i>` + 180 < now. Cần user duyệt (đổi `holdlock`).
+- (T4 nợ) `POST /api/holds/{id}/payment-qr` chưa kiểm `created_by` (CTV cùng Host lấy được QR hold của CTV khác). Sửa = đổi SQL `selectPayableHoldSQL` -> vỡ test QR cũ -> cần duyệt.
+- (T4 nợ) Chưa có API ghi `host_members` (seed bằng SQL); Week 5 cùng Zalo login.
 - Zalo login exchange (Zalo token -> JWT nội bộ) = nợ Tuần 5.
 - Prod: app kết nối bằng role nào? Phải NOSUPERUSER + NOBYPASSRLS (owner OK nhờ FORCE).
 - Auth: JWT EdDSA nội bộ đã có (T4). Còn: Zalo login exchange + tra `host_members` khi verify (T5).

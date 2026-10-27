@@ -17,10 +17,9 @@ func TestCommitBookingTx_UsesCallerTxn(t *testing.T) {
 
 	mock.ExpectBegin()
 	mock.ExpectQuery(selectForUpdateSQL).WithArgs(int64(101)).
-		WillReturnRows(pgxmock.NewRows([]string{"allowed_mask", "occupied_mask"}).
-			AddRow(int64(0b1111), int64(0b0100)))
-	mock.ExpectExec(updateOccupiedSQL).WithArgs(int64(0b0111), int64(101)).
-		WillReturnResult(pgxmock.NewResult("UPDATE", 1))
+		WillReturnRows(pgxmock.NewRows([]string{"allowed_mask"}).AddRow(int64(0b1111)))
+	mock.ExpectQuery(SelectBookedOverlapSQL).WithArgs(int64(101), "2026-10-30", "2026-11-01").
+		WillReturnRows(pgxmock.NewRows([]string{"booked"}).AddRow(int64(0b0100)))
 	mock.ExpectQuery(insertBookingSQL).
 		WithArgs(int64(101), int64(7), "Nguyen Van A", []byte(nil), []byte(nil),
 			"2026-10-30", "2026-11-01", int64(0b0011), int64(500000)).

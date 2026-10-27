@@ -16,6 +16,7 @@ import (
 	"github.com/pashagolub/pgxmock/v4"
 	"github.com/redis/go-redis/v9"
 
+	"github.com/your-username/villasync-truststay/backend/internal/booking"
 	"github.com/your-username/villasync-truststay/backend/internal/holdlock"
 	"github.com/your-username/villasync-truststay/backend/internal/tenant"
 )
@@ -68,15 +69,20 @@ func (hc *hcHarness) do(t *testing.T, host int64, body string) (int, map[string]
 	return rec.Code, resp
 }
 
-// expectProperty: BEGIN -> RLS host 1 -> property 101 masks (absent when found=false).
+// expectProperty: BEGIN -> RLS host 1 -> property 101 allowed mask (absent when found=false) ->
+// rooms booked on the requested nights (occupied).
 func (hc *hcHarness) expectProperty(found bool, allowed, occupied int64) {
 	hc.mock.ExpectBegin()
 	hc.mock.ExpectExec(regexp.QuoteMeta(tenant.SetHostSQL)).WithArgs("1").WillReturnResult(pgxmock.NewResult("SELECT", 1))
-	rows := pgxmock.NewRows([]string{"allowed_mask", "occupied_mask"})
+	rows := pgxmock.NewRows([]string{"allowed_mask"})
 	if found {
-		rows.AddRow(allowed, occupied)
+		rows.AddRow(allowed)
 	}
-	hc.mock.ExpectQuery(regexp.QuoteMeta(selectPropertyMasksSQL)).WithArgs(int64(101)).WillReturnRows(rows)
+	hc.mock.ExpectQuery(regexp.QuoteMeta(selectPropertyAllowedSQL)).WithArgs(int64(101)).WillReturnRows(rows)
+	if found {
+		hc.mock.ExpectQuery(regexp.QuoteMeta(booking.SelectBookedOverlapSQL)).WithArgs(int64(101), "2026-10-30", "2026-11-01").
+			WillReturnRows(pgxmock.NewRows([]string{"booked"}).AddRow(occupied))
+	}
 }
 
 // expectPricing: property_pricing row (absent when found=false) + no rate overrides.
@@ -110,7 +116,7 @@ func (hc *hcHarness) expectInsert(id int64) *pgxmock.ExpectedQuery {
 	return hc.mock.ExpectQuery(regexp.QuoteMeta(insertHoldSQL)).
 		WithArgs(int64(101), int64(1), int64(0b11), "2026-10-30", "2026-11-01",
 			hcNow.Add(holdlock.SoftTTL), hcNow.Add(holdlock.HardTTL),
-			pgxmock.AnyArg(), "Guest A", pgxmock.AnyArg(), int64(500000), int64(5_000_000), nil, nil).
+			pgxmock.AnyArg(), "Guest A", pgxmock.AnyArg(), int64(500000), int64(5_000_000), nil, nil, nil).
 		WillReturnRows(rows)
 }
 

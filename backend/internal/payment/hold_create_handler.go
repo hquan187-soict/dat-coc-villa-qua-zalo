@@ -56,6 +56,7 @@ func (h *HoldCreateHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		h.reject(w, r, req.PropertyID, http.StatusUnprocessableEntity, perr.code)
 		return
 	}
+	p.CreatedBy, _ = tenant.SubjectFromContext(r.Context()) // absent -> "" -> stored NULL
 
 	hold, replayed, err := CreateHold(r.Context(), h.db, h.locker, h.rnd, hostID, p, clientKey, now)
 	switch {
