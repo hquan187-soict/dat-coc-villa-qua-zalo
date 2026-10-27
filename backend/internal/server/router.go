@@ -1,5 +1,6 @@
 // Package server wires handlers into the HTTP surface: /api/* behind bearer auth + CORS,
-// /auth/* (login, no bearer) behind CORS + rate limit, /webhooks/* authenticated by provider
+// /auth/* (login, no bearer) behind CORS + rate limit, /public/* (TrustStay check pages) behind
+// a rate limit, /webhooks/* authenticated by provider
 // signatures only, and an unauthenticated /healthz.
 package server
 
@@ -29,6 +30,9 @@ type RouterConfig struct {
 	Auth           []Registrar // routes under /auth/: no bearer token
 	// AuthGuard (rate limit, V11) wraps /auth/; nil -> /auth/ is not mounted (fail closed).
 	AuthGuard func(http.Handler) http.Handler
+	Public    []Registrar // routes under /public/: no bearer token, PublicGuard required
+	// PublicGuard (rate limit, V11) wraps /public/; nil -> /public/ is not mounted.
+	PublicGuard func(http.Handler) http.Handler
 }
 
 func NewRouter(c RouterConfig) http.Handler {
@@ -49,11 +53,29 @@ func NewRouter(c RouterConfig) http.Handler {
 		}
 		root.Handle("/auth/", corsMiddleware(c.AllowedOrigins, c.AuthGuard(withTimeout(login))))
 	}
+	if len(c.Public) > 0 && c.PublicGuard != nil {
+		public := http.NewServeMux()
+		for _, r := range c.Public {
+			r.Register(public)
+		}
+		// Server-to-server (Next SSR) and direct guests: no bearer, no CORS needed.
+		root.Handle("/public/", publicHeaders(c.PublicGuard(withTimeout(public))))
+	}
 	root.Handle("/webhooks/", webhooks)
 	root.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusOK)
 	})
 	return root
+}
+
+// publicHeaders marks every /public/ answer (429/503 from the guard included) as uncacheable
+// and not indexable: links carry tokens and statuses change.
+func publicHeaders(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
+		w.Header().Set("X-Robots-Tag", "noindex, nofollow")
+		next.ServeHTTP(w, r)
+	})
 }
 
 func withTimeout(next http.Handler) http.Handler {

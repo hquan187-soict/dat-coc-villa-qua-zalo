@@ -79,7 +79,7 @@ func TestLoadConfig_ProdRequiresZaloLogin(t *testing.T) {
 	if _, err := loadConfig(envOf(env)); err == nil {
 		t.Fatal("prod without zalo login accepted")
 	}
-	z, _ := zaloEnv(t)
+	z, _ := trustEnv(t) // prod also requires TrustStay (Z5); trustEnv = zaloEnv + TrustStay keys
 	z["APP_ENV"] = "prod"
 	z["CORS_ALLOWED_ORIGINS"] = "https://h5.zdn.vn"
 	if c, err := loadConfig(envOf(z)); err != nil || c.ZaloLogin == nil {

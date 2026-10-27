@@ -65,5 +65,5 @@ func loadAuthConfig(getenv func(string) string, c *apiConfig) error {
 		return fmt.Errorf("%w: TRUSTED_PROXY_CIDRS: %w", errConfig, err)
 	}
 	c.ZaloLogin, c.TrustedProxies = z, proxies
-	return nil
+	return loadTrustStay(getenv, c)
 }

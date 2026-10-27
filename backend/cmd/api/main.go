@@ -89,10 +89,11 @@ func buildRouter(cfg apiConfig, pool *pgxpool.Pool, rdb *redis.Client, log *slog
 	if err != nil {
 		return nil, fmt.Errorf("auth routes: %w", err)
 	}
+	trustAPI, trustPublic, publicGuard := trustStayRoutes(cfg, pool, rdb, log)
 	return server.NewRouter(server.RouterConfig{
 		Verifier: auth.NewVerifier(cfg.Keys),
 		Log:      log,
-		API: []server.Registrar{
+		API: append([]server.Registrar{
 			auth.NewMeHandler(log),
 			payment.NewHoldCreateHandler(pool, locker, log),
 			payment.NewHoldPaymentQRHandler(pool, log),
@@ -105,12 +106,14 @@ func buildRouter(cfg apiConfig, pool *pgxpool.Pool, rdb *redis.Client, log *slog
 			report.NewHandler(pool, log),
 			pricing.NewHandler(pool, log),
 			checkin.NewHandler(vault, &checkin.PGStore{DB: pool}, log),
-		},
+		}, trustAPI...),
 		Webhooks: []server.Registrar{
 			payment.NewDepositWebhookHandler(payment.NewPayOSChannelStore(pool, channelCipher), pool, locker, log),
 		},
 		AllowedOrigins: cfg.AllowedOrigins,
 		Auth:           login,
 		AuthGuard:      loginGuard,
+		Public:         trustPublic,
+		PublicGuard:    publicGuard,
 	}), nil
 }

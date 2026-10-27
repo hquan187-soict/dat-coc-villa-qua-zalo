@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { ApiError, issueVerifyCode, listBankAccounts, revokeBankAccount, type ApiClient, type BankAccount, type VerifyChallenge } from "@villasync/api-contract";
 import { formatVnDateTime } from "@villasync/vi-format";
 import { AddAccountForm } from "./add_account_form";
-import { TwoStepConfirmButton } from "./two_step_confirm_button";
+import { TwoStepConfirmButton } from "../shared/two_step_confirm_button";
 import { VerifyChallengePanel } from "./verify_challenge_panel";
 
 const codeOf = (e: unknown) => (e instanceof ApiError ? e.code : "network");

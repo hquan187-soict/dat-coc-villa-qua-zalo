@@ -1,0 +1,73 @@
+// Code generated from vietnam-qr-pay@1.5.1 dist/constants/banks.js (npm, MIT,
+// integrity sha512-ECA1DQKFBeOeUX3naRBHJXKOpD+TJ0kOqQsOMGBPd1KqBHdRBnvT6A8sTdRroqDj16tYGj2I4W0GAMxPDe8DBQ==),
+// snapshot 2026-10-27 (Z8). DO NOT EDIT by hand: regenerate, then cross-check against the
+// NAPAS member list (U6). BINs listed twice upstream (renamed banks) keep both names "A / B".
+
+package truststay
+
+// BankName is how the public page names a VietQR acquirer BIN.
+type BankName struct {
+	Short string
+	Full  string
+}
+
+var vietQRBanks = map[string]BankName{
+	"422589": {Short: "CIMB Bank", Full: "Ngân hàng TNHH MTV CIMB Việt Nam"},
+	"458761": {Short: "HSBC Vietnam", Full: "Ngân hàng TNHH MTV HSBC (Việt Nam)"},
+	"546034": {Short: "CAKE by VPBank", Full: "Ngân hàng số CAKE by VPBank - Ngân hàng TMCP Việt Nam Thịnh Vượng"},
+	"546035": {Short: "Ubank by VPBank", Full: "Ngân hàng số Ubank by VPBank - Ngân hàng TMCP Việt Nam Thịnh Vượng"},
+	"668888": {Short: "Kasikornbank", Full: "Ngân hàng Đại chúng TNHH KASIKORNBANK - CN TP. Hồ Chí Minh"},
+	"796500": {Short: "DBS Bank", Full: "NH TNHH MTV Phát triển Singapore - Chi nhánh TP. Hồ Chí Minh"},
+	"801011": {Short: "Nonghyup Bank", Full: "Ngân hàng Nonghyup - Chi nhánh Hà Nội"},
+	"963369": {Short: "Liobank", Full: "Ngân hàng số Liobank - Ngân hàng TMCP Phương Đông"},
+	"963388": {Short: "Timo", Full: "Ngân hàng số Timo by Bản Việt Bank"},
+	"970400": {Short: "SaigonBank", Full: "Ngân hàng TMCP Sài Gòn Công Thương"},
+	"970403": {Short: "Sacombank", Full: "Ngân hàng TMCP Sài Gòn Thương Tín"},
+	"970405": {Short: "Agribank", Full: "Ngân hàng Nông nghiệp và Phát triển Nông thôn Việt Nam"},
+	"970406": {Short: "DongA Bank / Vikki Bank", Full: "Ngân hàng TMCP Đông Á / Ngân hàng TNHH MTV Số Vikki"},
+	"970407": {Short: "Techcombank", Full: "Ngân hàng TMCP Kỹ thương Việt Nam"},
+	"970408": {Short: "GPBank", Full: "Ngân hàng Thương mại TNHH MTV Dầu Khí Toàn Cầu"},
+	"970409": {Short: "BacA Bank", Full: "Ngân hàng TMCP Bắc Á"},
+	"970410": {Short: "Standard Chartered Vietnam", Full: "Ngân hàng TNHH MTV Standard Chartered Bank Việt Nam"},
+	"970412": {Short: "PVcomBank", Full: "Ngân hàng TMCP Đại Chúng Việt Nam"},
+	"970414": {Short: "MBV / Ocean Bank", Full: "Ngân hàng TNHH MTV Việt Nam Hiện Đại / Ngân hàng Thương mại TNHH MTV Đại Dương"},
+	"970415": {Short: "VietinBank", Full: "Ngân hàng TMCP Công thương Việt Nam"},
+	"970416": {Short: "ACB", Full: "Ngân hàng TMCP Á Châu"},
+	"970418": {Short: "BIDV", Full: "Ngân hàng TMCP Đầu tư và Phát triển Việt Nam"},
+	"970419": {Short: "NCB Bank", Full: "Ngân hàng TMCP Quốc Dân"},
+	"970421": {Short: "VietNgaBank", Full: "Ngân hàng Liên doanh Việt - Nga"},
+	"970422": {Short: "MB Bank", Full: "Ngân hàng TMCP Quân đội"},
+	"970423": {Short: "TPBank", Full: "Ngân hàng TMCP Tiên Phong"},
+	"970424": {Short: "Shinhan Bank", Full: "Ngân hàng TNHH MTV Shinhan Việt Nam"},
+	"970425": {Short: "AB Bank", Full: "Ngân hàng TMCP An Bình"},
+	"970426": {Short: "MSB", Full: "Ngân hàng TMCP Hàng Hải"},
+	"970427": {Short: "VietABank", Full: "Ngân hàng TMCP Việt Á"},
+	"970428": {Short: "Nam A Bank", Full: "Ngân hàng TMCP Nam Á"},
+	"970429": {Short: "SCB", Full: "Ngân hàng TMCP Sài Gòn"},
+	"970430": {Short: "PG Bank", Full: "Ngân hàng TMCP Xăng dầu Petrolimex"},
+	"970431": {Short: "Eximbank", Full: "Ngân hàng TMCP Xuất Nhập khẩu Việt Nam"},
+	"970432": {Short: "VPBank", Full: "Ngân hàng TMCP Việt Nam Thịnh Vượng"},
+	"970433": {Short: "VietBank", Full: "Ngân hàng TMCP Việt Nam Thương Tín"},
+	"970434": {Short: "Indovina Bank", Full: "Ngân hàng TNHH Indovina"},
+	"970436": {Short: "Vietcombank", Full: "Ngân hàng TMCP Ngoại Thương Việt Nam"},
+	"970437": {Short: "HDBank", Full: "Ngân hàng TMCP Phát triển TP. Hồ Chí Minh"},
+	"970438": {Short: "BaoViet Bank", Full: "Ngân hàng TMCP Bảo Việt"},
+	"970439": {Short: "Public Bank Vietnam", Full: "Ngân hàng TNHH MTV Public Việt Nam"},
+	"970440": {Short: "SeABank", Full: "Ngân hàng TMCP Đông Nam Á"},
+	"970441": {Short: "VIB", Full: "Ngân hàng TMCP Quốc tế Việt Nam"},
+	"970442": {Short: "HongLeong Bank", Full: "Ngân hàng TNHH MTV Hong Leong Việt Nam"},
+	"970443": {Short: "SHB", Full: "Ngân hàng TMCP Sài Gòn - Hà Nội"},
+	"970444": {Short: "CB Bank", Full: "Ngân hàng Thương mại TNHH MTV Xây dựng Việt Nam"},
+	"970446": {Short: "Co-op Bank", Full: "Ngân hàng Hợp tác xã Việt Nam"},
+	"970448": {Short: "OCB Bank", Full: "Ngân hàng TMCP Phương Đông"},
+	"970449": {Short: "LienVietPostBank / LPBank", Full: "Ngân hàng TMCP Bưu Điện Liên Việt / Ngân hàng TMCP Lộc Phát Việt Nam"},
+	"970452": {Short: "KienlongBank", Full: "Ngân hàng TMCP Kiên Long"},
+	"970454": {Short: "BVBank", Full: "Ngân hàng TMCP Bản Việt"},
+	"970455": {Short: "IBK HN", Full: "Ngân hàng Công nghiệp Hàn Quốc - Chi nhánh Hà Nội"},
+	"970456": {Short: "IBK HCM", Full: "Ngân hàng Công nghiệp Hàn Quốc - Chi nhánh TP. Hồ Chí Minh"},
+	"970457": {Short: "Woori Bank", Full: "Ngân hàng TNHH MTV Woori Việt Nam"},
+	"970458": {Short: "United Overseas Bank Vietnam", Full: "Ngân hàng United Overseas Bank Việt Nam"},
+	"970462": {Short: "Kookmin Bank HN", Full: "Ngân hàng Kookmin - Chi nhánh Hà Nội"},
+	"970463": {Short: "Kookmin Bank HCM", Full: "Ngân hàng Kookmin - Chi nhánh TP. Hồ Chí Minh"},
+	"971025": {Short: "MoMo", Full: "CTCP Dịch Vụ Di Động Trực Tuyến"},
+}

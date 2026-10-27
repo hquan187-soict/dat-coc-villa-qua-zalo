@@ -38,3 +38,6 @@
 .ctv-host-list button { min-height: 56px; }
 .ctv-invite { display: grid; gap: 12px; margin: 12px 0; }
 .ctv-invite input { font-size: 18px; min-height: 48px; }
+.ctv-share { display: grid; gap: 8px; margin: 12px 0; }
+.ctv-share button { min-height: 48px; font-size: 18px; }
+.ctv-link { font-family: ui-monospace, monospace; word-break: break-all; user-select: all; }

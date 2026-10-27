@@ -31,6 +31,7 @@ var errScriptReply = errors.New("ratelimit: unexpected script reply")
 // FixedWindow allows limit requests per window per client key.
 type FixedWindow struct {
 	rdb    redis.Scripter
+	route  string // log label; also part of the key namespace
 	prefix string
 	limit  int64
 	window time.Duration
@@ -38,7 +39,7 @@ type FixedWindow struct {
 
 // NewFixedWindow: env and route form the namespace <env>:villasync:ratelimit:<route>:.
 func NewFixedWindow(rdb redis.Scripter, env, route string, limit int64, window time.Duration) *FixedWindow {
-	return &FixedWindow{rdb: rdb, prefix: env + ":villasync:ratelimit:" + route + ":", limit: limit, window: window}
+	return &FixedWindow{rdb: rdb, route: route, prefix: env + ":villasync:ratelimit:" + route + ":", limit: limit, window: window}
 }
 
 // Allow counts one request. Over the limit -> false + time until the window resets.

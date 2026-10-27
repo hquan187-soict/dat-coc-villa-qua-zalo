@@ -26,6 +26,7 @@ type apiConfig struct {
 	AllowedOrigins []string
 	ZaloLogin      *zaloLoginConfig // nil = Mini App login disabled (dev/staging only)
 	TrustedProxies []netip.Prefix
+	TrustStay      *trustStayConfig // nil = TrustStay routes disabled (dev/staging only)
 }
 
 func loadConfig(getenv func(string) string) (apiConfig, error) {

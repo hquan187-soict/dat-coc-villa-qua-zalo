@@ -11,8 +11,8 @@
 - **Phase:** Tuần 2 — Bảo mật dữ liệu **XONG**. Backend lint 0 + `go test -race` xanh (RLS test chạy PG thật); frontend `tsc` 0 + vitest xanh.
 - **Phase:** Tuần 3 — Thanh toán VietQR phi lưu ký **XONG** (3/3). Backend lint 0 + `go test -race` xanh, 179 PASS, 0 SKIP. API tạo hold `POST /api/holds` + `Idempotency-Key` + báo giá cọc phía server (006) + FK tổng hợp tenant (007) + API Host nhập giá/override xong.
 - **Phase:** Tuần 4 — Giao diện CTV + Host **XONG** (4/4, plan [06](06_week4_ui_plan.md)). Backend lint 0, `go test -race` 240 PASS 0 SKIP; frontend `pnpm -r exec tsc` 0 lỗi, vitest 44 (cũ) + 44 + 6 + 28 + 19 PASS; `next build` OK; Playwright smoke admin 3/3 + E2E Mini App trên stack thật.
-- **DOING:** Tuần 5 — plan [07_week5_plan.md](07_week5_plan.md) ĐÃ DUYỆT (V1-V12 + X1-X5 + Y1-Y7 + Z1-Z10). TASK 1/6, 2/6, **3a/6 XONG**: backend lint 0, `go test -race` 341 PASS 0 SKIP; frontend `tsc` 0, vitest 44 (cũ) + 89 + 6 + 30 + 63 PASS; 2 build OK; E2E 3a stack thật (admin thêm STK -> mã VF -> webhook ký: sai STK REJECTED, đúng VERIFIED, lặp DUPLICATE) OK.
-- **NEXT:** TASK 3b — badge + phiếu kiểm tra + `GET /public/truststay/{token}` + trang `/v/[token]` + nút chép link Mini App (Z5-Z10 đã duyệt, chạy B2 luôn). User: U1-U6 (U2 `cmd/zaloprobe`, U3 PayOS D3 + `accountNumber`).
+- **DOING:** Tuần 5 — plan [07_week5_plan.md](07_week5_plan.md) ĐÃ DUYỆT (V1-V12 + X1-X5 + Y1-Y7 + Z1-Z10). TASK 1/6, 2/6, **3/6 (3a+3b) XONG**: backend lint 0, `go test -race` 360 PASS 0 SKIP; frontend `tsc` 0, vitest 44 (cũ) + 104 + 6 + 40 + 66 PASS; 2 build OK; E2E 3b stack thật (badge -> `/v/…` hợp lệ; Mini App chép link phiếu -> `/v/…` đúng mã CK + số tiền; thu hồi -> "thu hồi"; sửa token -> "không hợp lệ"; 61 req cùng CF IP -> 429, IP khác vẫn qua) OK.
+- **NEXT:** TASK 4/6 — check-in CCCD đầu-cuối (B1 chờ user OK; dự kiến chạm `checkin_handler` cũ -> hỏi trước nếu vỡ test). User: U1-U6 (U2 `cmd/zaloprobe`, U3 PayOS D3 + `accountNumber`, U6 đối chiếu bảng BIN với NAPAS).
 
 ## Checklist (cập nhật cuối mỗi task)
 ### Tuần 1 — Khóa lõi
@@ -35,7 +35,8 @@
 - [x] T5 1/6: đổi Zalo access token -> JWT (`POST /auth/zalo/exchange`, `zalo.GraphClient`, `auth.SessionIssuer`, `ratelimit`, migration 009, Mini App `ZaloSessionGate`, `cmd/zaloprobe`)
 - [x] T5 2/6: mời & thu hồi CTV (migration 010 `ctv_invites`, `POST /api/ctv-invites`, `POST /auth/zalo/join`, `DELETE /api/ctvs/{userId}`, admin `InvitePanel`/`RevokeCtvButton`, Mini App `InviteJoinForm`)
 - [x] T5 3a/6: STK + xác minh bằng giao dịch VF (migration 011, `bankaccount` API, nhánh VF webhook, QR loại STK thu hồi, admin "Tài khoản nhận tiền")
-- [ ] T5 3b/6..6/6 (xem 07) + Tuần 6 (xem 04_roadmap)
+- [x] T5 3b/6: badge + phiếu kiểm tra + `GET /public/truststay/{token}` + trang công khai `/v/[token]` (Next SSR) + admin "TrustStay" + Mini App "Gửi link kiểm tra cho khách"
+- [ ] T5 4/6..6/6 (xem 07) + Tuần 6 (xem 04_roadmap)
 
 ## Nhật ký quyết định (append-only, ngắn)
 - 2026-10-26: Postgres `FOR UPDATE` = khóa thật; Redis = guard UX sớm.
@@ -143,6 +144,14 @@
 - 2026-10-27: API `bankaccount` (chỉ Host, `no-store`): `GET/POST /api/bank-accounts`, `POST /api/bank-accounts/{id}/verify-code` (201 `{code, amount 2000, expiresAt, qr}`), `DELETE /api/bank-accounts/{id}` (idempotent 204). Log theo route pattern + account_id; không bao giờ log STK/mã VF/tên chủ TK. QR qua `payment.BuildTransferQR` tiêm vào (tránh vòng import).
 - 2026-10-27: Admin `/bank-accounts`: form thêm STK (kiểm cục bộ), mã VF + QR 2.000đ + hạn giờ VN, thu hồi 2 bước (`TwoStepConfirmButton`). Admin thêm dep `qrcode` (cùng version catalog với Mini App).
 - 2026-10-27: gofmt 2 test của session (`rls_zalo_exchange_integration_test.go`, `rls_zalo_join_integration_test.go`) — chỉ khoảng trắng. `internal/asmexport/asm_15col_excel_builder.go` (cũ) chưa gofmt — ngoài phạm vi, chưa sửa.
+- 2026-10-27: 3b token: `base64url(JSON{v,k,kid,hid,pid,bid|hold,iat,exp?}) "." base64url(Ed25519(phần 1))`, base64 Strict không padding, ≤ 512 byte, JSON strict 1 giá trị; mọi lỗi (sửa 1 ký tự, khóa lạ, kid lạ, field lạ, sai hình dạng) = 1 lỗi -> 404 `not_found`. Badge: `iat = created_at` -> token tất định; phiếu: `exp = hard_expires_at`.
+- 2026-10-27: Z5: `TRUSTSTAY_SIGNING_KEY` + `TRUSTSTAY_PUBLIC_KEYS` (xoay khóa) + `TRUSTSTAY_PUBLIC_BASE_URL` cùng có/không; prod bắt buộc; mọi khóa TrustStay phải KHÁC mọi khóa JWT (so byte). Test TASK 1 `TestLoadConfig_ProdRequiresZaloLogin` (session viết) sửa ca prod hợp lệ sang `trustEnv` vì prod giờ cần cả TrustStay.
+- 2026-10-27: Z6/Z10 API: `POST|DELETE /api/properties/{id}/truststay-badge` (Host; POST create-or-get 200 `{url, token, createdAt}`, cần ≥ 1 STK xác minh -> else 409 `no_verified_bank_account`), `GET /api/holds/{id}/truststay` (Host hoặc CTV tạo hold; CTV khác -> 404; quá soft TTL/không ACTIVE -> 409 `hold_not_payable`), `GET /public/truststay/{token}` -> `{status valid|revoked|expired, kind badge|hold, propertyName, hostName, banks[≤5 {bin, bankName, bankFullName, accountNo, accountName, verifiedAt}], hold{paymentRef, amount còn thiếu, payBefore=soft}|null, checkedAt}`. Chỉ `valid` mới có STK/phiếu; không STK xác minh nào -> `revoked`. Không có host_id/created_by/tên khách.
+- 2026-10-27: Router `/public/` = header `Cache-Control: no-store` + `X-Robots-Tag: noindex` (cả 429/503) -> guard 60/phút -> timeout, không bearer, không CORS (Next SSR gọi server-to-server). Z7: trang `/v/[token]` gửi `CF-Connecting-IP` của khách (chỉ khi dạng IP), API tin khi Next ∈ `TRUSTED_PROXY_CIDRS`.
+- 2026-10-27: **Sửa lộ token vào log** (E2E phát hiện): `ratelimit.Middleware` (TASK 1) và `httpjson.Error/Write` (cũ) ghi `r.URL.Path` -> `/public/truststay/{token}` lộ token khi 429/lỗi ghi. Nay ghi `limiter` (tên route giới hạn) / `route` = `r.Pattern`. Test: `ratelimit_log_test.go` (đỏ trước), `json_response_log_test.go` (xác nhận đỏ trên code cũ bằng stash). Không test cũ nào phụ thuộc field `path`.
+- 2026-10-27: Z8: bảng BIN -> tên ngân hàng sinh từ `vietnam-qr-pay@1.5.1` (npm, MIT, sha512 khớp registry) bằng `infra/scripts/gen_vietqr_bank_names.py` (regex, không chạy JS gói) -> `truststay/bank_names_vietqr.go` (58 BIN; 3 BIN đổi tên giữ cả 2 tên "A / B": 970406, 970414, 970449). BIN lạ -> "Ngân hàng (BIN …)". **U6**: đối chiếu với danh sách NAPAS.
+- 2026-10-27: Admin: route group `(admin)` (nav + AuthProvider) tách khỏi root layout -> `/v/[token]` công khai không có nav; URL cũ giữ nguyên. Trang `/truststay` (lấy/chép/thu hồi badge). `TwoStepConfirmButton` chuyển sang `features/shared/`. `trustLinkSchema`: link phải https, riêng loopback dev được http (E2E phát hiện base dev là http).
+- 2026-10-27: Mini App: `ShareCheckLinkButton` trên màn QR (chỉ khi còn hạn) -> `getHoldTicket` -> chép clipboard; webview chặn clipboard -> hiện link để giữ-chép (Z9).
 
 ## Câu hỏi mở / chờ quyết
 - (T5, user làm) U1 đăng ký Zalo App/Mini App + App Secret; U2 chạy `cmd/zaloprobe`; U3 PayOS D3; U4 xác nhận trường khai báo lưu trú (Luật Cư trú 68/2020/QH14 Điều 30); U5 quyền + hành vi lưu ảnh của `scanQRCode`.
@@ -153,6 +162,8 @@
 - (T5 1/6) U2: chạy `ZALO_APP_SECRET=... go run ./cmd/zaloprobe < token.txt` trên máy có token Mini App thật; `verdict=unexpected_shape` -> sửa adapter `internal/zalo` trước khi bật prod.
 - (T5 1/6) Token Zalo của Mini App có lưu/thu hồi phía Zalo không (getAccessToken mỗi 13')? Nếu Zalo rate-limit Graph `me` -> cân nhắc cache theo hash token ≤ TTL JWT.
 - (T5 3a) U3 thêm: `data.accountNumber` của PayOS là STK thật hay số tài khoản ảo (VA)? Nếu VA -> mọi xác minh VF bị REJECTED (fail closed) -> dùng runbook V5(b) trong 07 §4.
+- (T5 3b) `auth.Require` (bearer middleware, cũ) vẫn log `r.URL.Path` khi 401 -> `/api/ctvs/{userId}` lộ Zalo id vào log. Đề xuất: đổi sang route pattern như `httpjson` (chưa sửa: ngoài phạm vi TASK 3).
+- (T5 3b) U6: đối chiếu `backend/internal/truststay/bank_names_vietqr.go` với danh sách thành viên NAPAS; sửa qua script, không sửa tay.
 - (T5 2/6 nợ W6) Xem/hủy mã mời đang chờ; deep link Mini App kèm mã (`getRouteParams`); denylist Redis nếu cần thu hồi tức thì (< 15').
 - Prod: app kết nối bằng role nào? Phải NOSUPERUSER + NOBYPASSRLS (owner OK nhờ FORCE).
 - Auth: middleware chỉ verify JWT; membership kiểm lúc exchange (K3 ≤ 15'). Nếu cần thu hồi tức thì -> denylist Redis theo sub (chưa làm).
