@@ -1,5 +1,6 @@
 // Package server wires handlers into the HTTP surface: /api/* behind bearer auth + CORS,
-// /webhooks/* authenticated by provider signatures only, and an unauthenticated /healthz.
+// /auth/* (login, no bearer) behind CORS + rate limit, /webhooks/* authenticated by provider
+// signatures only, and an unauthenticated /healthz.
 package server
 
 import (
@@ -25,6 +26,9 @@ type RouterConfig struct {
 	API            []Registrar // routes under /api/, user auth required
 	Webhooks       []Registrar // routes under /webhooks/, verified by the handler itself
 	AllowedOrigins []string    // exact origins for CORS (Zalo Mini App webview)
+	Auth           []Registrar // routes under /auth/: no bearer token
+	// AuthGuard (rate limit, V11) wraps /auth/; nil -> /auth/ is not mounted (fail closed).
+	AuthGuard func(http.Handler) http.Handler
 }
 
 func NewRouter(c RouterConfig) http.Handler {
@@ -38,6 +42,13 @@ func NewRouter(c RouterConfig) http.Handler {
 	}
 	root := http.NewServeMux()
 	root.Handle("/api/", corsMiddleware(c.AllowedOrigins, auth.Require(c.Verifier, c.Log, withTimeout(api))))
+	if len(c.Auth) > 0 && c.AuthGuard != nil {
+		login := http.NewServeMux()
+		for _, r := range c.Auth {
+			r.Register(login)
+		}
+		root.Handle("/auth/", corsMiddleware(c.AllowedOrigins, c.AuthGuard(withTimeout(login))))
+	}
 	root.Handle("/webhooks/", webhooks)
 	root.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusOK)

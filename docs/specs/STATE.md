@@ -11,8 +11,8 @@
 - **Phase:** Tuần 2 — Bảo mật dữ liệu **XONG**. Backend lint 0 + `go test -race` xanh (RLS test chạy PG thật); frontend `tsc` 0 + vitest xanh.
 - **Phase:** Tuần 3 — Thanh toán VietQR phi lưu ký **XONG** (3/3). Backend lint 0 + `go test -race` xanh, 179 PASS, 0 SKIP. API tạo hold `POST /api/holds` + `Idempotency-Key` + báo giá cọc phía server (006) + FK tổng hợp tenant (007) + API Host nhập giá/override xong.
 - **Phase:** Tuần 4 — Giao diện CTV + Host **XONG** (4/4, plan [06](06_week4_ui_plan.md)). Backend lint 0, `go test -race` 240 PASS 0 SKIP; frontend `pnpm -r exec tsc` 0 lỗi, vitest 44 (cũ) + 44 + 6 + 28 + 19 PASS; `next build` OK; Playwright smoke admin 3/3 + E2E Mini App trên stack thật.
-- **DOING:** Tuần 5 — plan [07_week5_plan.md](07_week5_plan.md) CHỜ user duyệt (V1-V12, 6 task). Toolchain: pnpm 12.15.0, Node 22.22.0.
-- **NEXT:** Tuần 5 ([04_roadmap](04_roadmap_6weeks.md)): Zalo login exchange -> JWT + tra `host_members` (K3); TrustStay Verify; check-in CCCD đầu-cuối. User: kiểm PayOS sandbox D3 + quyết nâng `happy-dom` (xem Câu hỏi mở).
+- **DOING:** Tuần 5 — plan [07_week5_plan.md](07_week5_plan.md) ĐÃ DUYỆT (V1-V12 + X1-X5). TASK 1/6 **XONG**: backend lint 0, `go test -race` 302 PASS 0 SKIP; frontend `tsc` 0, vitest 44 (cũ) + 58 + 6 + 19 + 55 PASS; 2 build OK; E2E stack thật OK.
+- **NEXT:** TASK 2/6 — mời & thu hồi CTV (`ctv_invites`, `POST /api/ctv-invites`, `POST /auth/zalo/join`, `DELETE /api/ctvs/{userId}`), B1 chờ user OK. User: U1-U5 (đặc biệt U2 `cmd/zaloprobe`).
 
 ## Checklist (cập nhật cuối mỗi task)
 ### Tuần 1 — Khóa lõi
@@ -32,7 +32,8 @@
 - [x] T4 2/4: W0 chiếm dụng theo đêm + migration 008 + `GET /api/properties`, `/api/properties/{id}/availability`, `/api/holds/{id}`, `/api/ctvs`, `/api/reports/deposits`
 - [x] T4 3/4: Zalo Mini App CTV (`frontend/apps/ctv-miniapp` + `frontend/packages/api-contract`)
 - [x] T4 4/4: Next.js admin Host (`frontend/apps/host-admin`: lịch, báo cáo cọc, CTV, giá + giá theo ngày; 403 cho CTV)
-- [ ] Tuần 5-6 (xem 04_roadmap)
+- [x] T5 1/6: đổi Zalo access token -> JWT (`POST /auth/zalo/exchange`, `zalo.GraphClient`, `auth.SessionIssuer`, `ratelimit`, migration 009, Mini App `ZaloSessionGate`, `cmd/zaloprobe`)
+- [ ] T5 2/6..6/6 (xem 07) + Tuần 6 (xem 04_roadmap)
 
 ## Nhật ký quyết định (append-only, ngắn)
 - 2026-10-26: Postgres `FOR UPDATE` = khóa thật; Redis = guard UX sớm.
@@ -115,15 +116,26 @@
 - 2026-10-27: (user duyệt) giữ `next 16.4.1` làm ngoại lệ bảo mật; `happy-dom` nâng 21.0.4 khi đủ 2 tuần (≥ 2026-11-03); advisory moderate bắc cầu từ zmp-ui/zmp-sdk chờ thư viện Zalo cập nhật.
 - 2026-10-27: Plan Tuần 5 (07): đăng nhập CTV = `getAccessToken()` -> server đổi qua Graph `me` + `appsecret_proof` (API duy nhất có tài liệu trong zmp-sdk 2.53.1). Domain Zalo bị chặn trong container -> hợp đồng xác minh bằng `cmd/zaloprobe` trên máy user (U2).
 
+- 2026-10-27: (user duyệt) Tuần 5 V1-V12 theo 07; X1-X5 theo khuyến nghị; U1-U5 chưa có -> code theo giả định, ghi "GIẢ ĐỊNH chờ Ux".
+- 2026-10-27: X1: tra membership trước khi biết host = policy `host_members_self_lookup FOR SELECT USING (user_id = current_setting('app.current_user_id', true))` (009), KHÔNG dùng SECURITY DEFINER: owner NOBYPASSRLS + FORCE RLS -> hàm definer vẫn bị lọc. `tenant.WithUserTx` set `app.current_user_id` + `app.current_host_id='0'` (host 0 không sở hữu dòng nào; giữ cast `::BIGINT` của policy host hợp lệ trên session tái dùng). Ghi/sửa vẫn chỉ qua policy host.
+- 2026-10-27: X2: `POST /auth/zalo/exchange {accessToken, hostId?}` -> 200 union `{kind:"session", token, expiresAt, serverTime, hostId, role}` | `{kind:"choose_host", hosts:[{hostId, hostName, role}]}`; 400 `invalid_body` (token ASCII in được 1..2048, body ≤ 4 KB), 401 `zalo_token_invalid`, 403 `not_member` (cả khi `hostId` không thuộc user — không oracle), 503 `zalo_unavailable`, `Cache-Control: no-store`. Membership kiểm mỗi lần đổi -> thu hồi có hiệu lực ≤ 15' (K3). Log chỉ `result` + `host_id`, không Zalo id/token/JWT.
+- 2026-10-27: X3: `ZALO_APP_SECRET` (≥ 16 ký tự) + `AUTH_JWT_SIGNING_KEY` (`kid:seed`, public phải có trong `AUTH_JWT_PUBLIC_KEYS` cùng kid, so constant-time) cùng có hoặc cùng không; thiếu cả 2 -> exchange tắt (dev/staging); prod bắt buộc. `ZALO_APP_ID` để TASK 6 (exchange Mini App không cần). `ZALO_GRAPH_BASE_URL` scheme://host, prod chỉ https.
+- 2026-10-27: X4 (GIẢ ĐỊNH chờ U2): Graph `GET /v2.0/me?fields=id`, header `access_token` + `appsecret_proof`; HTTP 4xx hoặc `error ≠ 0` -> token sai; 5xx/timeout/body lạ/id không phải chữ số -> 503. Client timeout 5s, body ≤ 64 KB, KHÔNG theo redirect (header `access_token` tự đặt sẽ bị gửi lại sang host đích — Go chỉ bỏ Authorization/Cookie).
+- 2026-10-27: X5/V11: `ratelimit.FixedWindow` Lua INCR+PEXPIRE, key `<env>:villasync:ratelimit:<route>:<sha256(ip)[:8] hex>` (không lưu IP thô). IP = `CF-Connecting-IP` chỉ khi peer ∈ `TRUSTED_PROXY_CIDRS` (CIDR bắt buộc, IP trần bị từ chối). `/auth/*` 20/phút -> 429 + `Retry-After`. Redis lỗi -> **fail closed 503** `rate_limit_unavailable`. Router: `/auth/` = CORS -> guard -> timeout 10s; thiếu guard -> không mount (404).
+- 2026-10-27: Mini App: `ZaloSessionGate` + `useZaloSession` — JWT trong ref (RAM), đổi lại bằng token Zalo MỚI khi còn 2' theo giờ server; lỗi mạng/5xx/429 -> backoff 1..30s (đang dùng thì giữ app), 401/SDK lỗi -> nút Thử lại, 403 -> màn mã mời. `pickLoginMode`: trong Zalo = exchange thật; bản build ngoài Zalo = "Mở trong Zalo" (DevTokenGate bị loại khỏi bundle prod nhờ guard `import.meta.env.DEV` literal — đã grep `dist/`); dev ngoài Zalo + `VITE_DEV_ZALO_ACCESS_TOKEN` (token GIẢ cho Graph giả) = luồng exchange cho E2E.
+- 2026-10-27: `cmd/zaloprobe` (U2): token qua stdin, secret qua env; in `http_status/error_code/has_id/id_len/verdict`, không in token/id/tên.
+- 2026-10-27: `tenant.WithHostTx` tách vòng đời txn sang `withScopedTx` dùng chung với `WithUserTx` (SQL + thứ tự không đổi, test cũ xanh).
+
 ## Câu hỏi mở / chờ quyết
 - (T5, user làm) U1 đăng ký Zalo App/Mini App + App Secret; U2 chạy `cmd/zaloprobe`; U3 PayOS D3; U4 xác nhận trường khai báo lưu trú (Luật Cư trú 68/2020/QH14 Điều 30); U5 quyền + hành vi lưu ảnh của `scanQRCode`.
 - (T4 audit) `happy-dom 21.0.1` (dev/test) dính advisory high (bản vá 21.0.4 mới 7 ngày) -> nâng khi đủ 2 tuần (≥ 2026-11-03) hoặc user duyệt ngoại lệ.
 - (T4 audit) Moderate bắc cầu từ thư viện Zalo: `react-router` < 7.18 (qua zmp-ui) và `@sentry/browser` < 7.119.1 (qua zmp-sdk). App không dùng SSR/`<Link>` react-router; chờ zmp-ui/zmp-sdk cập nhật hoặc `overrides` sau khi kiểm tương thích.
 - (T4) `app-config.json` của Mini App mới có `title`; deploy thật cần `zmp-cli` + App ID (user làm trên máy có quyền Zalo).
 - (T4 nợ) Chưa có API ghi `host_members` (seed bằng SQL); Week 5 cùng Zalo login.
-- Zalo login exchange (Zalo token -> JWT nội bộ) = nợ Tuần 5.
+- (T5 1/6) U2: chạy `ZALO_APP_SECRET=... go run ./cmd/zaloprobe < token.txt` trên máy có token Mini App thật; `verdict=unexpected_shape` -> sửa adapter `internal/zalo` trước khi bật prod.
+- (T5 1/6) Token Zalo của Mini App có lưu/thu hồi phía Zalo không (getAccessToken mỗi 13')? Nếu Zalo rate-limit Graph `me` -> cân nhắc cache theo hash token ≤ TTL JWT.
 - Prod: app kết nối bằng role nào? Phải NOSUPERUSER + NOBYPASSRLS (owner OK nhờ FORCE).
-- Auth: JWT EdDSA nội bộ đã có (T4). Còn: Zalo login exchange + tra `host_members` khi verify (T5).
+- Auth: middleware chỉ verify JWT; membership kiểm lúc exchange (K3 ≤ 15'). Nếu cần thu hồi tức thì -> denylist Redis theo sub (chưa làm).
 - WASM QR decoder: zxing-wasm hay tự build (Rust/zbar)? Interface `PixelDecoder<string>` đã sẵn.
 - Xoay key CCCD (rotation): AAD `v1` sẵn chỗ cho version; chưa có re-encrypt job.
 - PayOS chỉ bắn webhook cho payment link? (05 §1a D3) -> quyết nguồn QR trước Task 3. PayOS gửi webhook test lúc `confirmWebhook` có `transactionDateTime` cũ -> bị 401 bởi cửa sổ 5'? cần thử sandbox.

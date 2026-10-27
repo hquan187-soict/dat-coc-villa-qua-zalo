@@ -83,6 +83,10 @@ func buildRouter(cfg apiConfig, pool *pgxpool.Pool, rdb *redis.Client, log *slog
 		return nil, fmt.Errorf("payos channel cipher: %w", err)
 	}
 	locker := holdlock.NewDualTTLLocker(rdb, cfg.Env)
+	login, loginGuard, err := authRoutes(cfg, pool, rdb, log)
+	if err != nil {
+		return nil, fmt.Errorf("auth routes: %w", err)
+	}
 	return server.NewRouter(server.RouterConfig{
 		Verifier: auth.NewVerifier(cfg.Keys),
 		Log:      log,
@@ -101,5 +105,7 @@ func buildRouter(cfg apiConfig, pool *pgxpool.Pool, rdb *redis.Client, log *slog
 			payment.NewDepositWebhookHandler(payment.NewPayOSChannelStore(pool, channelCipher), pool, locker, log),
 		},
 		AllowedOrigins: cfg.AllowedOrigins,
+		Auth:           login,
+		AuthGuard:      loginGuard,
 	}), nil
 }

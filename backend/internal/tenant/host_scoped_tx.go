@@ -26,13 +26,18 @@ const SetHostSQL = `SELECT set_config('app.current_host_id', $1, true)`
 
 // WithHostTx runs fn inside BEGIN -> set tenant -> fn -> COMMIT. Any error or panic
 // rolls back; the original error is kept and rollback failures are joined, not dropped.
-func WithHostTx(ctx context.Context, db TxBeginner, hostID int64, fn func(ctx context.Context, tx pgx.Tx) error) (err error) {
+func WithHostTx(ctx context.Context, db TxBeginner, hostID int64, fn func(ctx context.Context, tx pgx.Tx) error) error {
 	if hostID <= 0 {
 		return ErrInvalidHostID
 	}
+	return withScopedTx(ctx, db, SetHostSQL, strconv.FormatInt(hostID, 10), "host", fn)
+}
+
+// withScopedTx = BEGIN -> setSQL(arg) -> fn -> COMMIT, shared by the host and user scopes.
+func withScopedTx(ctx context.Context, db TxBeginner, setSQL, arg, scope string, fn func(ctx context.Context, tx pgx.Tx) error) (err error) {
 	tx, err := db.Begin(ctx)
 	if err != nil {
-		return fmt.Errorf("begin host txn: %w", err)
+		return fmt.Errorf("begin %s txn: %w", scope, err)
 	}
 	committed := false
 	defer func() {
@@ -43,15 +48,14 @@ func WithHostTx(ctx context.Context, db TxBeginner, hostID int64, fn func(ctx co
 			err = errors.Join(err, fmt.Errorf("rollback: %w", rbErr))
 		}
 	}()
-
-	if _, err = tx.Exec(ctx, SetHostSQL, strconv.FormatInt(hostID, 10)); err != nil {
-		return fmt.Errorf("set rls host: %w", err)
+	if _, err = tx.Exec(ctx, setSQL, arg); err != nil {
+		return fmt.Errorf("set rls %s: %w", scope, err)
 	}
 	if err = fn(ctx, tx); err != nil {
 		return err
 	}
 	if err = tx.Commit(ctx); err != nil {
-		return fmt.Errorf("commit host txn: %w", err)
+		return fmt.Errorf("commit %s txn: %w", scope, err)
 	}
 	committed = true
 	return nil

@@ -1,0 +1,40 @@
+package main
+
+import (
+	"log/slog"
+	"net/http"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/redis/go-redis/v9"
+
+	"github.com/your-username/villasync-truststay/backend/internal/auth"
+	"github.com/your-username/villasync-truststay/backend/internal/members"
+	"github.com/your-username/villasync-truststay/backend/internal/ratelimit"
+	"github.com/your-username/villasync-truststay/backend/internal/server"
+	"github.com/your-username/villasync-truststay/backend/internal/zalo"
+)
+
+// V11: /auth/* allows 20 requests per minute per client IP.
+const (
+	authRateLimit  = 20
+	authRateWindow = time.Minute
+	graphTimeout   = 5 * time.Second
+)
+
+// authRoutes builds the /auth/ surface; nil registrars when Zalo login is disabled (X3).
+func authRoutes(cfg apiConfig, pool *pgxpool.Pool, rdb *redis.Client, log *slog.Logger) ([]server.Registrar, func(http.Handler) http.Handler, error) {
+	if cfg.ZaloLogin == nil {
+		log.Warn("zalo login disabled: ZALO_APP_SECRET and AUTH_JWT_SIGNING_KEY unset")
+		return nil, nil, nil
+	}
+	graph, err := zalo.NewGraphClient(cfg.ZaloLogin.GraphBaseURL, cfg.ZaloLogin.AppSecret, &http.Client{Timeout: graphTimeout})
+	if err != nil {
+		return nil, nil, err
+	}
+	limiter := ratelimit.NewFixedWindow(rdb, cfg.Env, "auth", authRateLimit, authRateWindow)
+	clientIP := ratelimit.NewClientIP(cfg.TrustedProxies)
+	guard := func(next http.Handler) http.Handler { return ratelimit.Middleware(limiter, clientIP, log, next) }
+	exchange := auth.NewZaloExchangeHandler(graph, members.NewMembershipStore(pool), cfg.ZaloLogin.Issuer, log)
+	return []server.Registrar{exchange}, guard, nil
+}

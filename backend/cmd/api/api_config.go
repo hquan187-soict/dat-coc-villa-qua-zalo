@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"net/netip"
 	"net/url"
 	"strings"
 
@@ -23,6 +24,8 @@ type apiConfig struct {
 	Env            string // Redis key prefix <env>:villasync:...
 	Keys           auth.KeySet
 	AllowedOrigins []string
+	ZaloLogin      *zaloLoginConfig // nil = Mini App login disabled (dev/staging only)
+	TrustedProxies []netip.Prefix
 }
 
 func loadConfig(getenv func(string) string) (apiConfig, error) {
@@ -54,6 +57,9 @@ func loadConfig(getenv func(string) string) (apiConfig, error) {
 		return apiConfig{}, err
 	}
 	c.AllowedOrigins = origins
+	if err := loadAuthConfig(getenv, &c); err != nil {
+		return apiConfig{}, err
+	}
 	return c, nil
 }
 
