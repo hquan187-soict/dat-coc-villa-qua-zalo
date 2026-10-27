@@ -11,7 +11,7 @@
 - **Phase:** Tuần 2 — Bảo mật dữ liệu **XONG**. Backend lint 0 + `go test -race` xanh (RLS test chạy PG thật); frontend `tsc` 0 + vitest xanh.
 - **Phase:** Tuần 3 — Thanh toán VietQR phi lưu ký **XONG** (3/3). Backend lint 0 + `go test -race` xanh, 179 PASS, 0 SKIP. API tạo hold `POST /api/holds` + `Idempotency-Key` + báo giá cọc phía server (006) + FK tổng hợp tenant (007) + API Host nhập giá/override xong.
 - **Phase:** Tuần 4 — Giao diện CTV + Host **XONG** (4/4, plan [06](06_week4_ui_plan.md)). Backend lint 0, `go test -race` 240 PASS 0 SKIP; frontend `pnpm -r exec tsc` 0 lỗi, vitest 44 (cũ) + 44 + 6 + 28 + 19 PASS; `next build` OK; Playwright smoke admin 3/3 + E2E Mini App trên stack thật.
-- **DOING:** (chưa bắt đầu) Tuần 5. Toolchain: pnpm 12.15.0, Node 22.22.0.
+- **DOING:** Tuần 5 — plan [07_week5_plan.md](07_week5_plan.md) CHỜ user duyệt (V1-V12, 6 task). Toolchain: pnpm 12.15.0, Node 22.22.0.
 - **NEXT:** Tuần 5 ([04_roadmap](04_roadmap_6weeks.md)): Zalo login exchange -> JWT + tra `host_members` (K3); TrustStay Verify; check-in CCCD đầu-cuối. User: kiểm PayOS sandbox D3 + quyết nâng `happy-dom` (xem Câu hỏi mở).
 
 ## Checklist (cập nhật cuối mỗi task)
@@ -112,8 +112,11 @@
 - 2026-10-27: W1b: Next 16.4 mặc định `useTypeScriptCli` -> build type-check bằng CLI `tsc` của TS 7; KHÔNG cần `ignoreBuildErrors`. `next-env.d.ts` gitignore (import `.next/types`, vỡ tsc trên checkout sạch).
 - 2026-10-27: **Ngoại lệ bảo mật**: `next 16.4.1` (13 ngày, thiếu 1 ngày so với quy tắc ≥ 2 tuần) vì 16.4.0 dính GHSA-2464-fhr4-w9xw + GHSA-673q-mjm6-r5xr (critical RCE) + GHSA-p3m5-59mp-jv5r (DoS) — xác minh qua npm advisory bulk API, không theo lời nhắc tự động của `next build`.
 - 2026-10-27: Formatter VN dùng chung -> `packages/vi-format` (chuyển từ Mini App, thêm `formatVnDateTime`). Form giá/override validate bằng schema hợp đồng (= DB CHECK) trước khi gọi API; override gửi 1 lô ≤ 90 đêm.
+- 2026-10-27: (user duyệt) giữ `next 16.4.1` làm ngoại lệ bảo mật; `happy-dom` nâng 21.0.4 khi đủ 2 tuần (≥ 2026-11-03); advisory moderate bắc cầu từ zmp-ui/zmp-sdk chờ thư viện Zalo cập nhật.
+- 2026-10-27: Plan Tuần 5 (07): đăng nhập CTV = `getAccessToken()` -> server đổi qua Graph `me` + `appsecret_proof` (API duy nhất có tài liệu trong zmp-sdk 2.53.1). Domain Zalo bị chặn trong container -> hợp đồng xác minh bằng `cmd/zaloprobe` trên máy user (U2).
 
 ## Câu hỏi mở / chờ quyết
+- (T5, user làm) U1 đăng ký Zalo App/Mini App + App Secret; U2 chạy `cmd/zaloprobe`; U3 PayOS D3; U4 xác nhận trường khai báo lưu trú (Luật Cư trú 68/2020/QH14 Điều 30); U5 quyền + hành vi lưu ảnh của `scanQRCode`.
 - (T4 audit) `happy-dom 21.0.1` (dev/test) dính advisory high (bản vá 21.0.4 mới 7 ngày) -> nâng khi đủ 2 tuần (≥ 2026-11-03) hoặc user duyệt ngoại lệ.
 - (T4 audit) Moderate bắc cầu từ thư viện Zalo: `react-router` < 7.18 (qua zmp-ui) và `@sentry/browser` < 7.119.1 (qua zmp-sdk). App không dùng SSR/`<Link>` react-router; chờ zmp-ui/zmp-sdk cập nhật hoặc `overrides` sau khi kiểm tương thích.
 - (T4) `app-config.json` của Mini App mới có `title`; deploy thật cần `zmp-cli` + App ID (user làm trên máy có quyền Zalo).
