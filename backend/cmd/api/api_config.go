@@ -1,0 +1,77 @@
+package main
+
+import (
+	"errors"
+	"fmt"
+	"net"
+	"net/url"
+	"strings"
+
+	"github.com/your-username/villasync-truststay/backend/internal/auth"
+)
+
+const defaultListenAddr = ":8080"
+
+var errConfig = errors.New("api config")
+
+// apiConfig is read once at start. Connection strings carry passwords: errors name the
+// variable, never its value.
+type apiConfig struct {
+	ListenAddr     string
+	DatabaseURL    string
+	RedisURL       string
+	Env            string // Redis key prefix <env>:villasync:...
+	Keys           auth.KeySet
+	AllowedOrigins []string
+}
+
+func loadConfig(getenv func(string) string) (apiConfig, error) {
+	c := apiConfig{
+		ListenAddr:  getenv("LISTEN_ADDR"),
+		DatabaseURL: getenv("DATABASE_URL"),
+		RedisURL:    getenv("REDIS_URL"),
+		Env:         getenv("APP_ENV"),
+	}
+	if c.ListenAddr == "" {
+		c.ListenAddr = defaultListenAddr
+	}
+	if _, _, err := net.SplitHostPort(c.ListenAddr); err != nil {
+		return apiConfig{}, fmt.Errorf("%w: LISTEN_ADDR must be host:port", errConfig)
+	}
+	if c.DatabaseURL == "" || c.RedisURL == "" {
+		return apiConfig{}, fmt.Errorf("%w: DATABASE_URL and REDIS_URL are required", errConfig)
+	}
+	if c.Env != "dev" && c.Env != "staging" && c.Env != "prod" {
+		return apiConfig{}, fmt.Errorf("%w: APP_ENV must be dev|staging|prod", errConfig)
+	}
+	keys, err := auth.ParseKeySet(getenv(auth.PublicKeysEnv))
+	if err != nil {
+		return apiConfig{}, fmt.Errorf("%w: %s: %w", errConfig, auth.PublicKeysEnv, err)
+	}
+	c.Keys = keys
+	origins, err := parseOrigins(getenv("CORS_ALLOWED_ORIGINS"), c.Env == "prod")
+	if err != nil {
+		return apiConfig{}, err
+	}
+	c.AllowedOrigins = origins
+	return c, nil
+}
+
+// parseOrigins: exact "scheme://host[:port]" entries, no wildcard or path; prod -> https only.
+func parseOrigins(spec string, httpsOnly bool) ([]string, error) {
+	var out []string
+	for i, raw := range strings.Split(spec, ",") {
+		o := strings.TrimSpace(raw)
+		if o == "" {
+			continue
+		}
+		u, err := url.Parse(o)
+		bad := err != nil || u.Host == "" || u.Path != "" || u.RawQuery != "" || u.User != nil ||
+			(u.Scheme != "https" && (httpsOnly || u.Scheme != "http"))
+		if bad {
+			return nil, fmt.Errorf("%w: CORS_ALLOWED_ORIGINS entry %d", errConfig, i)
+		}
+		out = append(out, o)
+	}
+	return out, nil
+}

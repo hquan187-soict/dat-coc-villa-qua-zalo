@@ -10,8 +10,8 @@
 - **Phase:** Tuần 1 — Khóa lõi **XONG** ([04_roadmap](04_roadmap_6weeks.md)). Toàn backend: `golangci-lint` 0 issues + `go test -race ./...` xanh.
 - **Phase:** Tuần 2 — Bảo mật dữ liệu **XONG**. Backend lint 0 + `go test -race` xanh (RLS test chạy PG thật); frontend `tsc` 0 + vitest xanh.
 - **Phase:** Tuần 3 — Thanh toán VietQR phi lưu ký **XONG** (3/3). Backend lint 0 + `go test -race` xanh, 179 PASS, 0 SKIP. API tạo hold `POST /api/holds` + `Idempotency-Key` + báo giá cọc phía server (006) + FK tổng hợp tenant (007) + API Host nhập giá/override xong.
-- **DOING:** Tuần 4 — TASK 0 plan [06_week4_ui_plan.md](06_week4_ui_plan.md) CHỜ user duyệt (W0-W11). Toolchain: pnpm 12.15.0, Node 22.22.0.
-- **NEXT:** User kiểm PayOS sandbox (05 §1a D3 + webhook test `confirmWebhook` vs cửa sổ 5') -> chốt nguồn QR. Sau đó Tuần 4 ([04_roadmap](04_roadmap_6weeks.md)); nợ: middleware auth gắn `tenant.WithHostID` + `tenant.WithRole` (Host vs CTV); trang admin Tuần 4 gọi API giá. Plan Tuần 3: [05_week3_payment_plan.md](05_week3_payment_plan.md). Nợ T2: auth middleware gắn `tenant.WithHostID`; build WASM QR decoder thật.
+- **DOING:** Tuần 4 — plan [06_week4_ui_plan.md](06_week4_ui_plan.md) (W0-W11 user duyệt 2026-10-27). TASK 1/4 backend nền **XONG** (lint 0, `go test -race` 215 PASS, 0 SKIP). Toolchain: pnpm 12.15.0, Node 22.22.0.
+- **NEXT:** TASK 2/4 — W0 chiếm dụng theo đêm (sửa 5 test pgxmock cũ, đã được duyệt) + migration 008 + API đọc (properties, availability, holds/{id}, ctvs, reports/deposits). Song song: user kiểm PayOS sandbox (05 §1a D3 + webhook test `confirmWebhook` vs cửa sổ 5') -> chốt nguồn QR. Sau đó Tuần 4 ([04_roadmap](04_roadmap_6weeks.md)); nợ: middleware auth gắn `tenant.WithHostID` + `tenant.WithRole` (Host vs CTV); trang admin Tuần 4 gọi API giá. Plan Tuần 3: [05_week3_payment_plan.md](05_week3_payment_plan.md). Nợ T2: auth middleware gắn `tenant.WithHostID`; build WASM QR decoder thật.
 
 ## Checklist (cập nhật cuối mỗi task)
 ### Tuần 1 — Khóa lõi
@@ -27,7 +27,11 @@
 - [x] T3: VietQR builder + parser/CRC cứng + FuzzParseTLV (`payment.BuildVietQR`, `ExtractNestedTag`)
 - [x] T3: webhook PayOS ký số (timestamp trong phần ký) end-to-end + migration 004 (`payment.DepositWebhookHandler`, test PG thật: 2 webhook trùng -> 1 booking, ref chéo host -> không ghi)
 - [x] T3: cọc thiếu -> remainder QR + `POST /api/holds/{id}/payment-qr` (`payment.HoldPaymentQRHandler`, `NewPaymentRef`, `httpjson.DecodeStrict`)
-- [ ] Tuần 4-6 (xem 04_roadmap)
+- [x] T4 1/4: `cmd/api` (router, timeouts, graceful shutdown) + middleware JWT EdDSA (K1-K5) + `GET /api/me` + CORS + `cmd/devtoken`
+- [ ] T4 2/4: W0 + migration 008 + API đọc
+- [ ] T4 3/4: Zalo Mini App CTV
+- [ ] T4 4/4: Next.js admin Host
+- [ ] Tuần 5-6 (xem 04_roadmap)
 
 ## Nhật ký quyết định (append-only, ngắn)
 - 2026-10-26: Postgres `FOR UPDATE` = khóa thật; Redis = guard UX sớm.
@@ -83,11 +87,17 @@
 - 2026-10-26: API giá Host (J1-J4 user duyệt), package `pricing`: `GET|PUT /api/properties/{id}/pricing`, `PUT /api/properties/{id}/rate-overrides` (lô ≤ 90 đêm, hôm nay..+730, upsert 1 câu `unnest($n::text[], $m::bigint[])`), `DELETE .../rate-overrides/{night}`. Probe property qua RLS trước -> 404 ổn định.
 - 2026-10-26: `tenant.Role` (`RoleHost`/`RoleCTV`) qua `WithRole`/`RoleFromContext`; thiếu/lạ -> không có role (fail closed). API giá bắt buộc `RoleHost` (403) vì CTV dùng chung tenant của Host cho hold.
 
+- 2026-10-27: Tuần 4 (W0-W11 user duyệt): xem bảng 06 §1. W0 = chiếm dụng tính từ `bookings` giao khoảng đêm (bỏ `occupied_mask` toàn cục).
+- 2026-10-27: Auth: `golang-jwt/jwt/v5 v5.3.1`, chỉ `EdDSA` (`WithValidMethods` kiểm alg TRƯỚC keyfunc -> `none`/HS256-pubkey không chạm key). `hid` giải mã thẳng `int64` (chuỗi/thập phân -> 401). `exp-iat` ≤ 15', leeway 30s, iss `villasync`, aud `villasync-api`. Log chỉ `reason` nhóm (`missing/oversize/scheme/unknown_key/signature/expired/claims/malformed`).
+- 2026-10-27: Router: `/api/` = CORS -> auth -> timeout 10s ctx; `/webhooks/` ngoài auth; `GET /healthz`. Preflight trả TRƯỚC auth; origin chính xác (prod chỉ https), không Allow-Credentials, expose `Date, Idempotent-Replayed`.
+- 2026-10-27: Graceful: `errgroup` Serve + Shutdown(20s); request ctx tách khỏi tín hiệu (`WithoutCancel`) để drain không bị cắt. Server timeouts 5/10/15/60s, header ≤ 64 KB, Authorization ≤ 4 KB.
+- 2026-10-27: `cmd/devtoken`: `-gen-key` tạo seed 0600 `O_EXCL` (không ghi đè) chỉ in `kid:pub`; ký từ `-key-file`/`DEVTOKEN_PRIVATE_KEY`. `.gitignore` `*.key`.
+
 ## Câu hỏi mở / chờ quyết
 - (T4 W0) `properties.occupied_mask` không theo đêm -> booking 1 đêm khóa phòng vĩnh viễn. Sửa = chiếm dụng từ `bookings` giao khoảng; vỡ 5 test pgxmock cũ -> chờ user cho phép (06 §0a).
 - Zalo login exchange (Zalo token -> JWT nội bộ) = nợ Tuần 5.
 - Prod: app kết nối bằng role nào? Phải NOSUPERUSER + NOBYPASSRLS (owner OK nhờ FORCE).
-- Auth: JWT hay Zalo access token -> middleware gắn host_id? (checkin API đang chờ).
+- Auth: JWT EdDSA nội bộ đã có (T4). Còn: Zalo login exchange + tra `host_members` khi verify (T5).
 - WASM QR decoder: zxing-wasm hay tự build (Rust/zbar)? Interface `PixelDecoder<string>` đã sẵn.
 - Xoay key CCCD (rotation): AAD `v1` sẵn chỗ cho version; chưa có re-encrypt job.
 - PayOS chỉ bắn webhook cho payment link? (05 §1a D3) -> quyết nguồn QR trước Task 3. PayOS gửi webhook test lúc `confirmWebhook` có `transactionDateTime` cũ -> bị 401 bởi cửa sổ 5'? cần thử sandbox.

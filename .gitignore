@@ -33,3 +33,6 @@ coverage/
 
 # Serena MCP local project config
 .serena/
+
+# Dev signing keys (cmd/devtoken) — never commit private seeds
+*.key
