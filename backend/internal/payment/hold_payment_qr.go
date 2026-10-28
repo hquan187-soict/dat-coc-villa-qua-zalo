@@ -25,7 +25,7 @@ const selectPayableHoldSQL = `SELECT payment_ref, status, required_amount, recei
 const selectPayableOwnHoldSQL = `SELECT payment_ref, status, required_amount, received_amount, soft_expires_at, hard_expires_at FROM hold_locks WHERE id = $1 AND created_by = $2`
 
 // $1 = 0 -> most recently verified account; otherwise that account, and only if verified.
-const selectVerifiedBankAccountSQL = `SELECT bank_bin, account_no FROM host_bank_accounts WHERE verified_at IS NOT NULL AND ($1::BIGINT = 0 OR id = $1) ORDER BY verified_at DESC, id DESC LIMIT 1`
+const selectVerifiedBankAccountSQL = `SELECT bank_bin, account_no FROM host_bank_accounts WHERE verified_at IS NOT NULL AND revoked_at IS NULL AND ($1::BIGINT = 0 OR id = $1) ORDER BY verified_at DESC, id DESC LIMIT 1`
 
 // HoldPaymentQR is the VietQR for what is still owed on a hold (full deposit or remainder).
 type HoldPaymentQR struct {

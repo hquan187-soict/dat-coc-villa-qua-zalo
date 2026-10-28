@@ -60,6 +60,8 @@ export interface RequestSpec {
   path: string;
   body?: unknown;
   headers?: Record<string, string>;
+  /** "include" sends the session cookie (web refresh/logout); defaults to "omit" (bearer only). */
+  credentials?: RequestCredentials;
 }
 
 /** Sends one request; 2xx -> schema-validated body, else ApiError, no answer -> NetworkError. */
@@ -67,7 +69,7 @@ export async function requestJson<T>(client: ApiClient, spec: RequestSpec, schem
   const headers = new Headers(spec.headers);
   const token = client.getToken();
   if (token) headers.set("Authorization", `Bearer ${token}`);
-  const init: RequestInit = { method: spec.method, headers, credentials: "omit" };
+  const init: RequestInit = { method: spec.method, headers, credentials: spec.credentials ?? "omit" };
   if (spec.body !== undefined) {
     headers.set("Content-Type", "application/json");
     init.body = JSON.stringify(spec.body);

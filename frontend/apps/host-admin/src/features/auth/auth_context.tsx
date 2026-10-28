@@ -1,11 +1,11 @@
 "use client";
 /**
- * Admin session (Week 4): a dev token pasted by the Host, kept ONLY in memory (ref), checked with
- * GET /api/me. Same-origin requests (/api/* is rewritten to the Go API by next.config.ts).
- * Reload = log in again; Zalo/real login is Week 5.
+ * Admin session (Week 5/TASK 6): on mount the rotating refresh cookie (set by the Zalo web OAuth
+ * callback) is traded for a 15' JWT, kept ONLY in memory (ref), then GET /api/me routes the UI.
+ * No cookie -> the login screen (Zalo link). A dev token pasted by hand stays as a fallback.
  */
-import { createContext, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from "react";
-import { ApiError, createApiClient, getMe, type ApiClient, type FetchFn, type Me } from "@villasync/api-contract";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { ApiError, createApiClient, getMe, logoutSession, refreshSession, type ApiClient, type FetchFn, type Me } from "@villasync/api-contract";
 
 interface AuthState {
   api: ApiClient;
@@ -13,7 +13,7 @@ interface AuthState {
   error: string | null;
   busy: boolean;
   login: (token: string) => Promise<void>;
-  logout: () => void;
+  logout: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthState | null>(null);
@@ -26,6 +26,27 @@ export function AuthProvider({ children, fetchFn = browserFetch }: { children: R
   const [me, setMe] = useState<Me | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+
+  // On mount: try the refresh cookie once. Failure = no web session; fall through to the login
+  // screen without an error (a missing cookie is the normal signed-out state, not a fault).
+  const booted = useRef(false);
+  useEffect(() => {
+    if (booted.current) return;
+    booted.current = true;
+    let active = true;
+    void (async () => {
+      try {
+        token.current = (await refreshSession(api)).data.token;
+        const who = await getMe(api);
+        if (active) setMe(who);
+      } catch {
+        token.current = null;
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [api]);
 
   const login = useCallback(
     async (raw: string) => {
@@ -44,10 +65,15 @@ export function AuthProvider({ children, fetchFn = browserFetch }: { children: R
     [api],
   );
 
-  const logout = useCallback(() => {
-    token.current = null;
-    setMe(null);
-  }, []);
+  const logout = useCallback(async () => {
+    // Best-effort server revoke; the local session is dropped in finally either way.
+    try {
+      await logoutSession(api);
+    } finally {
+      token.current = null;
+      setMe(null);
+    }
+  }, [api]);
 
   const value = useMemo(() => ({ api, me, error, busy, login, logout }), [api, me, error, busy, login, logout]);
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

@@ -8,6 +8,7 @@ import { Box, Button, Text } from "zmp-ui";
 import { ApiError, NetworkError, requestPaymentQr, type ApiClient, type HoldQr } from "@villasync/api-contract";
 import { HoldStatusBanner } from "./hold_status_banner";
 import { QrImage } from "./qr_image";
+import { ShareCheckLinkButton } from "./share_check_link_button";
 import { reserveErrorMessage } from "./reserve_errors";
 import type { ServerClock } from "./server_clock";
 import { useCountdown } from "./use_countdown";
@@ -20,9 +21,13 @@ export interface HoldQrScreenProps {
   hold: HoldQr;
   haptic: () => void;
   onNewHold: () => void;
+  /** Clipboard port (tests inject one); default navigator.clipboard. */
+  copyText?: (text: string) => Promise<void>;
 }
 
-export function HoldQrScreen({ api, clock, hold, haptic, onNewHold }: HoldQrScreenProps) {
+const clipboardCopy = (text: string) => navigator.clipboard.writeText(text);
+
+export function HoldQrScreen({ api, clock, hold, haptic, onNewHold, copyText = clipboardCopy }: HoldQrScreenProps) {
   const [qr, setQr] = useState(hold);
   const [qrError, setQrError] = useState<string | null>(null);
   const [loadingQr, setLoadingQr] = useState(false);
@@ -58,6 +63,7 @@ export function HoldQrScreen({ api, clock, hold, haptic, onNewHold }: HoldQrScre
       </p>
       <HoldStatusBanner status={status} secondsLeft={secondsLeft} />
       {qrError ? <p role="alert">{reserveErrorMessage(qrError)}</p> : null}
+      {live ? <ShareCheckLinkButton api={api} holdId={hold.holdId} copyText={copyText} /> : null}
       <div className="ctv-thumb-bar">
         {partial ? (
           <Button fullWidth size="large" loading={loadingQr} disabled={!live || !status.payable || loadingQr} onClick={() => void fetchRemainder()}>

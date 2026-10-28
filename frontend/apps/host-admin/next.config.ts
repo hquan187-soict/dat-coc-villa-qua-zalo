@@ -19,7 +19,12 @@ const nextConfig: NextConfig = {
   // No next/image in this app: keep the /_next/image optimizer off (attack surface, see 16.4.0 GHSAs).
   images: { unoptimized: true },
   async rewrites() {
-    return [{ source: "/api/:path*", destination: `${apiOrigin}/api/:path*` }];
+    // /api/* = bearer JSON; /auth/* = the Host OAuth web login + rotating refresh cookie (TASK 6):
+    // start/callback redirects and the Set-Cookie must flow back through this same origin.
+    return [
+      { source: "/api/:path*", destination: `${apiOrigin}/api/:path*` },
+      { source: "/auth/:path*", destination: `${apiOrigin}/auth/:path*` },
+    ];
   },
   async headers() {
     return [{ source: "/:path*", headers: securityHeaders }];

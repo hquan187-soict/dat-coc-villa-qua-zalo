@@ -24,6 +24,7 @@
     "vitest": "^5.0.5"
   },
   "dependencies": {
+    "@villasync/cccd-core": "workspace:*",
     "zod": "^4.6.7"
   }
 }

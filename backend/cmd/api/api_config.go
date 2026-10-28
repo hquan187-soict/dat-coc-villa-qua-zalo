@@ -4,13 +4,17 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"net/netip"
 	"net/url"
 	"strings"
 
 	"github.com/your-username/villasync-truststay/backend/internal/auth"
 )
 
-const defaultListenAddr = ":8080"
+const (
+	defaultListenAddr  = ":8080"
+	defaultMetricsAddr = "127.0.0.1:9091"
+)
 
 var errConfig = errors.New("api config")
 
@@ -18,11 +22,16 @@ var errConfig = errors.New("api config")
 // variable, never its value.
 type apiConfig struct {
 	ListenAddr     string
+	MetricsAddr    string
 	DatabaseURL    string
 	RedisURL       string
 	Env            string // Redis key prefix <env>:villasync:...
 	Keys           auth.KeySet
 	AllowedOrigins []string
+	ZaloLogin      *zaloLoginConfig // nil = Mini App login disabled (dev/staging only)
+	WebLogin       *webLoginConfig  // nil = Host OAuth web login disabled
+	TrustedProxies []netip.Prefix
+	TrustStay      *trustStayConfig // nil = TrustStay routes disabled (dev/staging only)
 }
 
 func loadConfig(getenv func(string) string) (apiConfig, error) {
@@ -37,6 +46,20 @@ func loadConfig(getenv func(string) string) (apiConfig, error) {
 	}
 	if _, _, err := net.SplitHostPort(c.ListenAddr); err != nil {
 		return apiConfig{}, fmt.Errorf("%w: LISTEN_ADDR must be host:port", errConfig)
+	}
+	// METRICS_ADDR: unset -> internal default; "off" disables the metrics listener (M5).
+	switch raw := getenv("METRICS_ADDR"); raw {
+	case "":
+		c.MetricsAddr = defaultMetricsAddr
+	case "off":
+		c.MetricsAddr = ""
+	default:
+		c.MetricsAddr = raw
+	}
+	if c.MetricsAddr != "" {
+		if _, _, err := net.SplitHostPort(c.MetricsAddr); err != nil {
+			return apiConfig{}, fmt.Errorf("%w: METRICS_ADDR must be host:port", errConfig)
+		}
 	}
 	if c.DatabaseURL == "" || c.RedisURL == "" {
 		return apiConfig{}, fmt.Errorf("%w: DATABASE_URL and REDIS_URL are required", errConfig)
@@ -54,6 +77,9 @@ func loadConfig(getenv func(string) string) (apiConfig, error) {
 		return apiConfig{}, err
 	}
 	c.AllowedOrigins = origins
+	if err := loadAuthConfig(getenv, &c); err != nil {
+		return apiConfig{}, err
+	}
 	return c, nil
 }
 

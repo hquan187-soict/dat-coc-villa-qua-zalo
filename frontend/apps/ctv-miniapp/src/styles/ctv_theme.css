@@ -34,3 +34,15 @@
 .ctv-banner-ok { background: #dff3e8; color: #0b5c4a; font-weight: 700; }
 .ctv-banner-warn { background: #fff1d6; color: var(--ctv-held); font-weight: 700; }
 .ctv-token { width: 100%; font-size: 16px; font-family: ui-monospace, monospace; }
+.ctv-host-list { list-style: none; margin: 12px 0; padding: 0; display: grid; gap: 10px; }
+.ctv-host-list button { min-height: 56px; }
+.ctv-invite { display: grid; gap: 12px; margin: 12px 0; }
+.ctv-invite input { font-size: 18px; min-height: 48px; }
+.ctv-share { display: grid; gap: 8px; margin: 12px 0; }
+.ctv-share button { min-height: 48px; font-size: 18px; }
+.ctv-link { font-family: ui-monospace, monospace; word-break: break-all; user-select: all; }
+.ctv-checkin-actions { display: grid; gap: 8px; margin: 8px 0 4px; }
+.ctv-confirm-name { font-size: 24px; font-weight: 700; margin: 12px 0 4px; }
+.ctv-confirm-cccd { font-size: 28px; font-family: ui-monospace, monospace; letter-spacing: 2px; margin: 0 0 8px; }
+/* Confirm buttons sit above the fixed bottom navigation so "Hủy" is never covered. */
+.ctv-confirm .ctv-thumb-bar { bottom: calc(60px + env(safe-area-inset-bottom)); }

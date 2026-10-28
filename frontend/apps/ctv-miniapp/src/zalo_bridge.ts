@@ -1,3 +1,6 @@
+import type { ZaloAuthPort } from "./auth/zalo_session";
+import type { ScanPort } from "./features/guest-checkin/scan_port";
+
 /**
  * zmp-sdk calls happen only after the app has mounted (readiness) and only inside Zalo: the SDK
  * fires its own `login` on load and leaves the rejection unhandled outside Zalo, so it is not even
@@ -19,3 +22,21 @@ export async function setZaloTitle(title: string): Promise<boolean> {
     return false;
   }
 }
+
+/** getAccessToken() (zmp-sdk ≥ 2.35, no permission prompt); rejects outside Zalo. */
+export const zmpAuthPort: ZaloAuthPort = {
+  async getAccessToken() {
+    if (!isInsideZalo()) throw new Error("zmp-sdk is only available inside Zalo");
+    const { getAccessToken } = await import("zmp-sdk");
+    return getAccessToken();
+  },
+};
+
+/** scanQRCode() native (zaloOnly) -> QR content string; rejects outside Zalo. GIẢ ĐỊNH chờ U5:
+ * Zalo không lưu ảnh (if it does, switch to WASM per V7b). */
+export const zmpScanPort: ScanPort = async () => {
+  if (!isInsideZalo()) throw new Error("scanQRCode is only available inside Zalo");
+  const { scanQRCode } = await import("zmp-sdk");
+  const { content } = await scanQRCode();
+  return content;
+};

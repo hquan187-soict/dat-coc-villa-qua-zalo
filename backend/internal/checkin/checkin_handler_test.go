@@ -68,11 +68,16 @@ func (hs *harness) do(hostID int64, path, contentType, body string) *httptest.Re
 	req := httptest.NewRequest(http.MethodPost, path, strings.NewReader(body))
 	req.Header.Set("Content-Type", contentType)
 	if hostID > 0 {
-		req = req.WithContext(tenant.WithHostID(req.Context(), hostID))
+		req = req.WithContext(hostCtx(req.Context(), hostID))
 	}
 	rec := httptest.NewRecorder()
 	hs.mux.ServeHTTP(rec, req)
 	return rec
+}
+
+// hostCtx is what the auth middleware puts on ctx for a Host (role gate added in TASK 4).
+func hostCtx(ctx context.Context, hostID int64) context.Context {
+	return tenant.WithSubject(tenant.WithRole(tenant.WithHostID(ctx, hostID), tenant.RoleHost), "host_1")
 }
 
 func errorCode(t *testing.T, rec *httptest.ResponseRecorder) string {

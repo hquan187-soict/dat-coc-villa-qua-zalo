@@ -36,10 +36,36 @@ type DepositWebhookHandler struct {
 	holds    HoldReleaser
 	log      *slog.Logger
 	now      func() time.Time
+	metrics  WebhookObserver
 }
 
-func NewDepositWebhookHandler(channels ChannelResolver, db tenant.TxBeginner, holds HoldReleaser, log *slog.Logger) *DepositWebhookHandler {
-	return &DepositWebhookHandler{channels: channels, db: db, holds: holds, log: log, now: time.Now}
+// WebhookObserver records webhook verification + deposit outcomes (satisfied by *metrics.Metrics).
+type WebhookObserver interface {
+	WebhookVerify(result string, d time.Duration)
+	DepositOutcome(status string)
+	BookingCommit(d time.Duration)
+}
+
+// WebhookOption configures a DepositWebhookHandler.
+type WebhookOption func(*DepositWebhookHandler)
+
+// WithWebhookMetrics wires webhook + deposit metrics.
+func WithWebhookMetrics(m WebhookObserver) WebhookOption {
+	return func(h *DepositWebhookHandler) { h.metrics = m }
+}
+
+func NewDepositWebhookHandler(channels ChannelResolver, db tenant.TxBeginner, holds HoldReleaser, log *slog.Logger, opts ...WebhookOption) *DepositWebhookHandler {
+	h := &DepositWebhookHandler{channels: channels, db: db, holds: holds, log: log, now: time.Now}
+	for _, o := range opts {
+		o(h)
+	}
+	return h
+}
+
+func (h *DepositWebhookHandler) observeVerify(result string, d time.Duration) {
+	if h.metrics != nil {
+		h.metrics.WebhookVerify(result, d)
+	}
 }
 
 func (h *DepositWebhookHandler) Register(mux *http.ServeMux) {
@@ -66,16 +92,26 @@ func (h *DepositWebhookHandler) ServeHTTP(w http.ResponseWriter, r *http.Request
 		h.reject(w, r, ch.HostID, http.StatusBadRequest, "invalid_body")
 		return
 	}
+	verifyStart := h.now()
 	dep, err := VerifyPayOSWebhook(ctx, ch.ChecksumKey, body, h.now())
 	if err != nil {
+		h.observeVerify("rejected", h.now().Sub(verifyStart))
 		h.rejectVerify(w, r, ch.HostID, err)
 		return
 	}
+	h.observeVerify("ok", h.now().Sub(verifyStart))
 
+	commitStart := h.now()
 	out, err := ProcessPayOSDeposit(ctx, h.db, ch.HostID, dep, body)
 	if err != nil {
 		h.fail(w, r, ch.HostID, out.EventID, err)
 		return
+	}
+	if h.metrics != nil {
+		h.metrics.DepositOutcome(out.Status)
+		if out.Status == StatusConfirmed {
+			h.metrics.BookingCommit(h.now().Sub(commitStart))
+		}
 	}
 	if out.Release != nil {
 		rl := out.Release

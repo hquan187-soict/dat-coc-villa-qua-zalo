@@ -1,0 +1,17 @@
+{
+  "__comment": "Minimal VillaSync dashboard; import into Grafana (datasource: Prometheus).",
+  "title": "VillaSync API",
+  "schemaVersion": 39,
+  "panels": [
+    { "type": "timeseries", "title": "Request rate by status class",
+      "targets": [{ "expr": "sum(rate(http_request_duration_seconds_count[5m])) by (code_class)" }] },
+    { "type": "timeseries", "title": "p95 latency by route",
+      "targets": [{ "expr": "histogram_quantile(0.95, sum(rate(http_request_duration_seconds_bucket[5m])) by (le, route))" }] },
+    { "type": "stat", "title": "Webhook verify failures (5m)",
+      "targets": [{ "expr": "sum(increase(webhook_verify_total{result=\"rejected\"}[5m]))" }] },
+    { "type": "timeseries", "title": "Deposit outcomes",
+      "targets": [{ "expr": "sum(rate(deposit_outcome_total[5m])) by (status)" }] },
+    { "type": "stat", "title": "Hold lock conflicts (5m)",
+      "targets": [{ "expr": "sum(increase(hold_lock_conflict_total[5m]))" }] }
+  ]
+}

@@ -36,9 +36,15 @@ func (h *Handler) Register(mux *http.ServeMux) {
 }
 
 func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	hostID, ok := tenant.HostIDFromContext(r.Context())
+	c, ok := tenant.CallerFromContext(r.Context())
 	if !ok {
 		h.reject(w, r, 0, http.StatusUnauthorized, "unauthorized")
+		return
+	}
+	// Both Host and the CTVs acting in the tenant greet guests at the door (V8); a missing or
+	// unknown role is refused before the booking is even parsed.
+	if !c.Is(tenant.RoleHost) && !c.Is(tenant.RoleCTV) {
+		h.reject(w, r, 0, http.StatusForbidden, "forbidden")
 		return
 	}
 	bookingID, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
@@ -66,13 +72,24 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		h.fail(w, r, bookingID, err)
 		return
 	}
-	g := GuestIdentity{FullName: strings.TrimSpace(req.FullName), IDNumberEnc: enc, IDNumberHMAC: idx}
-	if err := h.store.SaveGuestIdentity(r.Context(), hostID, bookingID, g); err != nil {
-		if errors.Is(err, ErrBookingNotFound) {
+	g := GuestIdentity{
+		FullName:       strings.TrimSpace(req.FullName),
+		IDNumberEnc:    enc,
+		IDNumberHMAC:   idx,
+		CheckedInBy:    c.Subject,
+		AllowOverwrite: c.Is(tenant.RoleHost), // only a Host may correct an existing check-in (C3)
+	}
+	if err := h.store.SaveGuestIdentity(r.Context(), c.HostID, bookingID, g); err != nil {
+		switch {
+		case errors.Is(err, ErrBookingNotFound):
 			h.reject(w, r, bookingID, http.StatusNotFound, "booking_not_found")
-			return
+		case errors.Is(err, ErrAlreadyCheckedIn):
+			h.reject(w, r, bookingID, http.StatusConflict, "already_checked_in")
+		case errors.Is(err, ErrCheckinNotAllowed):
+			h.reject(w, r, bookingID, http.StatusConflict, "checkin_not_allowed")
+		default:
+			h.fail(w, r, bookingID, err)
 		}
-		h.fail(w, r, bookingID, err)
 		return
 	}
 	h.log.InfoContext(r.Context(), "checkin stored", "booking_id", bookingID, "status", http.StatusNoContent)

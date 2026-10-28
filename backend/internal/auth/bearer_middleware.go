@@ -27,24 +27,29 @@ type TokenVerifier interface {
 
 // Require admits only requests with one valid bearer token and puts host, role and subject on
 // the request ctx. Rejections: 401 + WWW-Authenticate; logs carry method, path and a reason.
-func Require(v TokenVerifier, log *slog.Logger, next http.Handler) http.Handler {
+// Observer counts bearer-token rejections by reason (satisfied by *metrics.Metrics).
+type Observer interface {
+	AuthRejected(reason string)
+}
+
+func Require(v TokenVerifier, log *slog.Logger, next http.Handler, obs ...Observer) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		values := r.Header.Values("Authorization")
 		if len(values) == 0 || (len(values) == 1 && values[0] == "") {
-			reject(w, r, log, reasonMissing, "missing_token")
+			reject(w, r, log, obs, reasonMissing, "missing_token")
 			return
 		}
 		if len(values) > 1 {
-			reject(w, r, log, reasonScheme, "invalid_token")
+			reject(w, r, log, obs, reasonScheme, "invalid_token")
 			return
 		}
 		if len(values[0]) > maxAuthorizationHeader {
-			reject(w, r, log, reasonOversize, "invalid_token")
+			reject(w, r, log, obs, reasonOversize, "invalid_token")
 			return
 		}
 		scheme, raw, ok := strings.Cut(values[0], " ")
 		if !ok || !strings.EqualFold(scheme, "Bearer") || raw == "" || strings.ContainsAny(raw, " \t") {
-			reject(w, r, log, reasonScheme, "invalid_token")
+			reject(w, r, log, obs, reasonScheme, "invalid_token")
 			return
 		}
 		p, err := v.Verify(raw)
@@ -54,7 +59,7 @@ func Require(v TokenVerifier, log *slog.Logger, next http.Handler) http.Handler 
 			if errors.As(err, &ve) {
 				reason = ve.Reason
 			}
-			reject(w, r, log, reason, "invalid_token")
+			reject(w, r, log, obs, reason, "invalid_token")
 			return
 		}
 		ctx := tenant.WithSubject(tenant.WithRole(tenant.WithHostID(r.Context(), p.HostID), p.Role), p.Subject)
@@ -62,9 +67,14 @@ func Require(v TokenVerifier, log *slog.Logger, next http.Handler) http.Handler 
 	})
 }
 
-func reject(w http.ResponseWriter, r *http.Request, log *slog.Logger, reason, code string) {
-	log.WarnContext(r.Context(), "auth rejected", "method", r.Method, "path", r.URL.Path,
+// reject logs the method + reason only. It must NOT log r.URL.Path: a path such as
+// /api/ctvs/{userId} carries a Zalo id, and no PII may reach logs.
+func reject(w http.ResponseWriter, r *http.Request, log *slog.Logger, obs []Observer, reason, code string) {
+	log.WarnContext(r.Context(), "auth rejected", "method", r.Method,
 		"status", http.StatusUnauthorized, "reason", reason)
+	for _, o := range obs {
+		o.AuthRejected(reason)
+	}
 	challenge := `Bearer realm="villasync"`
 	if code == "invalid_token" {
 		challenge += `, error="invalid_token"`

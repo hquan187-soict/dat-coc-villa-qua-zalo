@@ -7,27 +7,27 @@ import (
 )
 
 const (
-	ASMColumnCount   = 15
-	ExportDeadline   = 23
-	DateFormat       = "02/01/2006"
+	ASMColumnCount = 15
+	ExportDeadline = 23
+	DateFormat     = "02/01/2006"
 )
 
 type GuestRecord struct {
-	SequenceNo     int
-	FullName       string
-	DateOfBirth    string
-	Gender         string
-	Nationality    string
-	Ethnicity      string
-	IDNumber       string
-	IDIssueDate    string
-	IDIssuePlace   string
-	PermanentAddr  string
-	CurrentAddr    string
-	CheckInDate    string
-	CheckOutDate   string
-	RoomNumber     string
-	Notes          string
+	SequenceNo    int
+	FullName      string
+	DateOfBirth   string
+	Gender        string
+	Nationality   string
+	Ethnicity     string
+	IDNumber      string
+	IDIssueDate   string
+	IDIssuePlace  string
+	PermanentAddr string
+	CurrentAddr   string
+	CheckInDate   string
+	CheckOutDate  string
+	RoomNumber    string
+	Notes         string
 }
 
 var ASMHeaders = [ASMColumnCount]string{
