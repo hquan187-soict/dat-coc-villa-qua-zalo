@@ -43,3 +43,17 @@ export async function exchangeZaloToken(client: ApiClient, accessToken: string, 
   const body = hostId === undefined ? { accessToken } : { accessToken, hostId };
   return requestJson(anonymous, { method: "POST", path: "/auth/zalo/exchange", body }, exchangeResultSchema);
 }
+
+/**
+ * Host admin web session (TASK 6): the refresh cookie (sent by the browser, credentials:include)
+ * is rotated into a 15' JWT. Never sends a bearer. Logout revokes the session.
+ */
+export async function refreshSession(client: ApiClient): Promise<Timed<ZaloSession>> {
+  const anonymous: ApiClient = { ...client, getToken: () => null };
+  return requestJson(anonymous, { method: "POST", path: "/auth/session/refresh", credentials: "include" }, zaloSessionSchema);
+}
+
+export async function logoutSession(client: ApiClient): Promise<void> {
+  const anonymous: ApiClient = { ...client, getToken: () => null };
+  await requestJson(anonymous, { method: "POST", path: "/auth/session/logout", credentials: "include" }, z.null());
+}

@@ -37,7 +37,16 @@ func authRoutes(cfg apiConfig, pool *pgxpool.Pool, rdb *redis.Client, log *slog.
 	limiter := ratelimit.NewFixedWindow(rdb, cfg.Env, "auth", authRateLimit, authRateWindow)
 	clientIP := ratelimit.NewClientIP(cfg.TrustedProxies)
 	guard := func(next http.Handler) http.Handler { return ratelimit.Middleware(limiter, clientIP, log, next, m) }
-	exchange := auth.NewZaloExchangeHandler(graph, members.NewMembershipStore(pool), cfg.ZaloLogin.Issuer, log, auth.WithExchangeMetrics(m))
+	memberStore := members.NewMembershipStore(pool)
+	exchange := auth.NewZaloExchangeHandler(graph, memberStore, cfg.ZaloLogin.Issuer, log, auth.WithExchangeMetrics(m))
 	join := auth.NewZaloJoinHandler(graph, members.NewInviteStore(pool, rand.Reader), cfg.ZaloLogin.Issuer, log)
-	return []server.Registrar{exchange, join}, guard, nil
+	routes := []server.Registrar{exchange, join}
+	if cfg.WebLogin != nil {
+		web, err := webLoginRoutes(cfg, pool, rdb, graph, memberStore, log)
+		if err != nil {
+			return nil, nil, err
+		}
+		routes = append(routes, web...)
+	}
+	return routes, guard, nil
 }

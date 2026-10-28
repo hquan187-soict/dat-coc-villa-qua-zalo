@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ApiError, createApiClient } from "./http_client";
-import { exchangeZaloToken } from "./auth_api";
+import { exchangeZaloToken, logoutSession, refreshSession } from "./auth_api";
 import { callAt, jsonResponse, queuedFetch } from "./contract_test_fetch";
 
 const ZALO_TOKEN = "zalo-at-gia-khong-phai-token-that"; // giả; token Zalo = ASCII in được
@@ -69,5 +69,37 @@ describe("exchangeZaloToken", () => {
     const fetchFn = queuedFetch();
     await expect(exchangeZaloToken(client(fetchFn), ZALO_TOKEN, 0)).rejects.toThrow(RangeError);
     expect(fetchFn).not.toHaveBeenCalled();
+  });
+});
+
+describe("refreshSession / logoutSession", () => {
+  const SESSION = {
+    kind: "session", token: "eyJhbGciOiJFZERTQSJ9.e30.sig", expiresAt: "2026-10-28T10:15:00Z",
+    serverTime: "2026-10-28T10:00:00Z", hostId: 7, role: "host",
+  };
+  function client(fetchFn: ReturnType<typeof queuedFetch>) {
+    return createApiClient({ fetchFn, baseUrl: "", getToken: () => "old-jwt" });
+  }
+
+  it("refreshSession POST với cookie (credentials include), không Bearer", async () => {
+    const fetchFn = queuedFetch(jsonResponse(200, SESSION));
+    const out = await refreshSession(client(fetchFn));
+    const [url, init] = callAt(fetchFn, 0);
+    expect(url).toBe("/auth/session/refresh");
+    expect(init.method).toBe("POST");
+    expect(init.credentials).toBe("include");
+    expect(new Headers(init.headers).has("Authorization")).toBe(false);
+    expect(out.data).toEqual(SESSION);
+  });
+
+  it("choose_host không hợp lệ cho refresh -> bad_response", async () => {
+    const fetchFn = queuedFetch(jsonResponse(200, { kind: "choose_host", hosts: [] }));
+    await expect(refreshSession(client(fetchFn))).rejects.toMatchObject({ code: "bad_response" });
+  });
+
+  it("logoutSession POST 204 với cookie", async () => {
+    const fetchFn = queuedFetch(new Response(null, { status: 204 }));
+    await expect(logoutSession(client(fetchFn))).resolves.toBeUndefined();
+    expect(callAt(fetchFn, 0)[1].credentials).toBe("include");
   });
 });

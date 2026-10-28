@@ -22,6 +22,9 @@ func trustEnv(t *testing.T) (map[string]string, string) {
 	env["TRUSTSTAY_SIGNING_KEY"] = "ts1:" + seed
 	env["TRUSTSTAY_PUBLIC_KEYS"] = "ts1:" + auth.EncodePublicKey(pub)
 	env["TRUSTSTAY_PUBLIC_BASE_URL"] = "https://verify.villasync.vn"
+	// Prod also requires the Host web login (TASK 6): a prod-complete env carries it.
+	env["ZALO_APP_ID"] = "2882exampleappid"
+	env["ADMIN_BASE_URL"] = "https://admin.villasync.vn"
 	return env, seed
 }
 

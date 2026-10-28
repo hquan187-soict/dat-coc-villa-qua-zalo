@@ -29,6 +29,7 @@ type apiConfig struct {
 	Keys           auth.KeySet
 	AllowedOrigins []string
 	ZaloLogin      *zaloLoginConfig // nil = Mini App login disabled (dev/staging only)
+	WebLogin       *webLoginConfig  // nil = Host OAuth web login disabled
 	TrustedProxies []netip.Prefix
 	TrustStay      *trustStayConfig // nil = TrustStay routes disabled (dev/staging only)
 }

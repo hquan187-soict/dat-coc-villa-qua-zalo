@@ -1,4 +1,4 @@
-# 07 — Tuần 5: Đăng nhập thật + TrustStay Verify + Check-in CCCD + Observability (plan, ĐÃ DUYỆT 2026-10-27 — V1-V12 + X1-X5 + Y1-Y7 + Z1-Z10; TASK 1/6..5/6 XONG, xem STATE)
+# 07 — Tuần 5: Đăng nhập thật + TrustStay Verify + Check-in CCCD + Observability (plan, ĐÃ DUYỆT 2026-10-27 — V1-V12 + X1-X5 + Y1-Y7 + Z1-Z10 + C1-C8 + M1-M6 + W1-W7; TASK 1/6..6/6 XONG — TUẦN 5 HOÀN TẤT, xem STATE)
 
 > Quy trình mỗi task: B1 plan (chờ OK) -> B2 test ĐỎ -> B3 code XANH -> B4 verify -> B5 STATE.md.
 > Thứ tự theo rủi ro: 1/6 đăng nhập CTV (bảo mật) -> 2/6 mời/thu hồi CTV -> 3/6 TrustStay -> 4/6 check-in -> 5/6 metrics -> 6/6 đăng nhập Host web.
