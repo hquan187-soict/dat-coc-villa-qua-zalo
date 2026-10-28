@@ -33,6 +33,8 @@ type RouterConfig struct {
 	Public    []Registrar // routes under /public/: no bearer token, PublicGuard required
 	// PublicGuard (rate limit, V11) wraps /public/; nil -> /public/ is not mounted.
 	PublicGuard func(http.Handler) http.Handler
+	// AuthObserver counts bearer-token rejections; nil = no metrics.
+	AuthObserver auth.Observer
 }
 
 func NewRouter(c RouterConfig) http.Handler {
@@ -45,7 +47,7 @@ func NewRouter(c RouterConfig) http.Handler {
 		r.Register(webhooks)
 	}
 	root := http.NewServeMux()
-	root.Handle("/api/", corsMiddleware(c.AllowedOrigins, auth.Require(c.Verifier, c.Log, withTimeout(api))))
+	root.Handle("/api/", corsMiddleware(c.AllowedOrigins, authRequire(c, withTimeout(api))))
 	if len(c.Auth) > 0 && c.AuthGuard != nil {
 		login := http.NewServeMux()
 		for _, r := range c.Auth {
@@ -76,6 +78,14 @@ func publicHeaders(next http.Handler) http.Handler {
 		w.Header().Set("X-Robots-Tag", "noindex, nofollow")
 		next.ServeHTTP(w, r)
 	})
+}
+
+// authRequire adds the metrics observer only when configured (keeps Require variadic clean).
+func authRequire(c RouterConfig, next http.Handler) http.Handler {
+	if c.AuthObserver != nil {
+		return auth.Require(c.Verifier, c.Log, next, c.AuthObserver)
+	}
+	return auth.Require(c.Verifier, c.Log, next)
 }
 
 func withTimeout(next http.Handler) http.Handler {

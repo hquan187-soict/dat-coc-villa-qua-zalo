@@ -11,6 +11,7 @@ import (
 
 	"github.com/your-username/villasync-truststay/backend/internal/auth"
 	"github.com/your-username/villasync-truststay/backend/internal/members"
+	"github.com/your-username/villasync-truststay/backend/internal/metrics"
 	"github.com/your-username/villasync-truststay/backend/internal/ratelimit"
 	"github.com/your-username/villasync-truststay/backend/internal/server"
 	"github.com/your-username/villasync-truststay/backend/internal/zalo"
@@ -24,7 +25,7 @@ const (
 )
 
 // authRoutes builds the /auth/ surface; nil registrars when Zalo login is disabled (X3).
-func authRoutes(cfg apiConfig, pool *pgxpool.Pool, rdb *redis.Client, log *slog.Logger) ([]server.Registrar, func(http.Handler) http.Handler, error) {
+func authRoutes(cfg apiConfig, pool *pgxpool.Pool, rdb *redis.Client, log *slog.Logger, m *metrics.Metrics) ([]server.Registrar, func(http.Handler) http.Handler, error) {
 	if cfg.ZaloLogin == nil {
 		log.Warn("zalo login disabled: ZALO_APP_SECRET and AUTH_JWT_SIGNING_KEY unset")
 		return nil, nil, nil
@@ -35,8 +36,8 @@ func authRoutes(cfg apiConfig, pool *pgxpool.Pool, rdb *redis.Client, log *slog.
 	}
 	limiter := ratelimit.NewFixedWindow(rdb, cfg.Env, "auth", authRateLimit, authRateWindow)
 	clientIP := ratelimit.NewClientIP(cfg.TrustedProxies)
-	guard := func(next http.Handler) http.Handler { return ratelimit.Middleware(limiter, clientIP, log, next) }
-	exchange := auth.NewZaloExchangeHandler(graph, members.NewMembershipStore(pool), cfg.ZaloLogin.Issuer, log)
+	guard := func(next http.Handler) http.Handler { return ratelimit.Middleware(limiter, clientIP, log, next, m) }
+	exchange := auth.NewZaloExchangeHandler(graph, members.NewMembershipStore(pool), cfg.ZaloLogin.Issuer, log, auth.WithExchangeMetrics(m))
 	join := auth.NewZaloJoinHandler(graph, members.NewInviteStore(pool, rand.Reader), cfg.ZaloLogin.Issuer, log)
 	return []server.Registrar{exchange, join}, guard, nil
 }

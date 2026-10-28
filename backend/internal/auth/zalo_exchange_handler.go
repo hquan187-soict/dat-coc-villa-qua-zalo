@@ -42,10 +42,34 @@ type ZaloExchangeHandler struct {
 	members MembershipFinder
 	issuer  *SessionIssuer
 	log     *slog.Logger
+	metrics ExchangeObserver
 }
 
-func NewZaloExchangeHandler(z ZaloIdentity, m MembershipFinder, issuer *SessionIssuer, log *slog.Logger) *ZaloExchangeHandler {
-	return &ZaloExchangeHandler{zalo: z, members: m, issuer: issuer, log: log}
+// ExchangeObserver counts exchanges by result (satisfied by *metrics.Metrics).
+type ExchangeObserver interface {
+	ZaloExchange(result string)
+}
+
+// ExchangeOption configures a ZaloExchangeHandler.
+type ExchangeOption func(*ZaloExchangeHandler)
+
+// WithExchangeMetrics wires exchange-result counting.
+func WithExchangeMetrics(m ExchangeObserver) ExchangeOption {
+	return func(h *ZaloExchangeHandler) { h.metrics = m }
+}
+
+func NewZaloExchangeHandler(z ZaloIdentity, m MembershipFinder, issuer *SessionIssuer, log *slog.Logger, opts ...ExchangeOption) *ZaloExchangeHandler {
+	h := &ZaloExchangeHandler{zalo: z, members: m, issuer: issuer, log: log}
+	for _, o := range opts {
+		o(h)
+	}
+	return h
+}
+
+func (h *ZaloExchangeHandler) count(result string) {
+	if h.metrics != nil {
+		h.metrics.ZaloExchange(result)
+	}
 }
 
 func (h *ZaloExchangeHandler) Register(mux *http.ServeMux) {
@@ -92,16 +116,19 @@ func (h *ZaloExchangeHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) 
 	if !ok {
 		if req.HostID == nil && len(list) > 1 {
 			h.log.InfoContext(r.Context(), "zalo exchange", "result", resultChooseHost, "hosts", len(list))
+			h.count(resultChooseHost)
 			httpjson.Write(w, r, h.log, http.StatusOK, chooseHostResponse{Kind: resultChooseHost, Hosts: list})
 			return
 		}
 		h.reject(w, r, http.StatusForbidden, resultNotMember, nil)
 		return
 	}
+	h.count(resultSession)
 	writeSession(w, r, h.issuer, h.log, userID, chosen)
 }
 
 func (h *ZaloExchangeHandler) reject(w http.ResponseWriter, r *http.Request, status int, result string, cause error) {
+	h.count(result)
 	rejectAuth(w, r, h.log, "zalo exchange", status, result, cause)
 }
 

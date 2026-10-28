@@ -11,8 +11,8 @@
 - **Phase:** Tuần 2 — Bảo mật dữ liệu **XONG**. Backend lint 0 + `go test -race` xanh (RLS test chạy PG thật); frontend `tsc` 0 + vitest xanh.
 - **Phase:** Tuần 3 — Thanh toán VietQR phi lưu ký **XONG** (3/3). Backend lint 0 + `go test -race` xanh, 179 PASS, 0 SKIP. API tạo hold `POST /api/holds` + `Idempotency-Key` + báo giá cọc phía server (006) + FK tổng hợp tenant (007) + API Host nhập giá/override xong.
 - **Phase:** Tuần 4 — Giao diện CTV + Host **XONG** (4/4, plan [06](06_week4_ui_plan.md)). Backend lint 0, `go test -race` 240 PASS 0 SKIP; frontend `pnpm -r exec tsc` 0 lỗi, vitest 44 (cũ) + 44 + 6 + 28 + 19 PASS; `next build` OK; Playwright smoke admin 3/3 + E2E Mini App trên stack thật.
-- **DOING:** Tuần 5 — plan [07_week5_plan.md](07_week5_plan.md) ĐÃ DUYỆT (V1-V12 + X1-X5 + Y1-Y7 + Z1-Z10). TASK 1/6, 2/6, 3/6, **4/6 XONG**: backend lint 0, `go test -race` 376 PASS 0 SKIP; frontend `tsc` 0, vitest 17 (root cũ) + 27 (cccd-core, 44 cũ chuyển) + 6 + 111 + 40 + 73 PASS; 2 build OK; E2E 4 stack thật (Mini App tab "Khách đến" -> quét QR dev -> màn xác nhận chỉ 4 số cuối -> check-in; log API chỉ `booking_id`+status) OK.
-- **NEXT:** TASK 5/6 — Observability (`/metrics` listener nội bộ `127.0.0.1:9091`), B1 chờ user OK. Rồi 6/6 Host web login (cắt W6 nếu hết giờ). User: U1-U6.
+- **DOING:** Tuần 5 — plan [07_week5_plan.md](07_week5_plan.md) ĐÃ DUYỆT (V1-V12 + X1-X5 + Y1-Y7 + Z1-Z10). TASK 1/6..5/6 **XONG**: backend lint 0, `go test -race` 388 PASS 0 SKIP; frontend `tsc` 0, vitest 274 PASS (không đổi); 2 build OK; E2E 5 stack thật (`/metrics` public=404 / internal=200; auth_rejected + http metric emit; label không chứa số; route = pattern không path) OK.
+- **NEXT:** TASK 6/6 — Host đăng nhập web (V4a OAuth Zalo v4 + PKCE + refresh cookie), B1 chờ user OK; 07 §7 cho cắt sang W6 nếu hết giờ. User: U1-U6 (U2 `cmd/zaloprobe` xác minh cả endpoint OAuth v4).
 
 ## Checklist (cập nhật cuối mỗi task)
 ### Tuần 1 — Khóa lõi
@@ -37,7 +37,8 @@
 - [x] T5 3a/6: STK + xác minh bằng giao dịch VF (migration 011, `bankaccount` API, nhánh VF webhook, QR loại STK thu hồi, admin "Tài khoản nhận tiền")
 - [x] T5 3b/6: badge + phiếu kiểm tra + `GET /public/truststay/{token}` + trang công khai `/v/[token]` (Next SSR) + admin "TrustStay" + Mini App "Gửi link kiểm tra cho khách"
 - [x] T5 4/6: check-in CCCD đầu-cuối (migration 012, role gate + `checked_in_at/by` + cửa sổ VN, `GET /api/bookings/arrivals`, `packages/cccd-core`, Mini App tab "Khách đến")
-- [ ] T5 5/6..6/6 (xem 07) + Tuần 6 (xem 04_roadmap)
+- [x] T5 5/6: Observability (`internal/metrics` registry riêng + Go/process collectors; listener nội bộ `METRICS_ADDR`; `infra/observability/*`)
+- [ ] T5 6/6 (xem 07 §7) + Tuần 6 (xem 04_roadmap)
 
 ## Nhật ký quyết định (append-only, ngắn)
 - 2026-10-26: Postgres `FOR UPDATE` = khóa thật; Redis = guard UX sớm.
@@ -162,6 +163,11 @@
 - 2026-10-27: C5 `packages/cccd-core`: `git mv` decoder + payload schema (và 44 test cũ: 27 vào cccd-core, 17 ở root) -> package; root 2 file `export * from "@villasync/cccd-core"` nên 44 test cũ KHÔNG đổi nội dung. api-contract + ctv-miniapp thêm dep workspace.
 - 2026-10-27: Mini App: tab bar 2 tab (`MainTabs` + zmp-ui `BottomNavigation`): "Giữ căn" | "Khách đến". `GuestCheckinScreen`: danh sách -> chọn -> "Quét CCCD" (`scanQRCode` qua port, GIẢ ĐỊNH chờ U5 Zalo không lưu ảnh) hoặc "Nhập tay" -> `ConfirmCard` chỉ 4 số cuối (`maskCccd`) -> gửi `{idNumber,fullName}` -> rung + "Đã check-in" + tải lại. CCCD giải mã chỉ ở `pending`, xóa khi gửi/hủy. Màn xác nhận lift thanh nút trên BottomNavigation. Port quét prod = `zmpScanPort`; dev `VITE_DEV_CCCD_QR` cho E2E (loại khỏi bundle prod).
 - 2026-10-27: api-contract `checkin_api.ts`: `listArrivals(date?)`, `submitCheckin(bookingId, idNumber, fullName)` (validate qua `buildCheckinPayload` của cccd-core trước khi gửi).
+- 2026-10-28: (user duyệt) TASK 5 M1-M6 theo khuyến nghị. `internal/metrics`: registry RIÊNG (không `DefaultRegisterer`), `prometheus/client_golang v1.25.0` (ghim; kéo theo x/sync 0.23.0, x/text 0.42.0, protobuf 1.36.12, prometheus/common|client_model|procfs, beorn7/perks, munnerz/goautoneg, klauspost/cpuid — indirect, không trong danh sách ghim nhưng là phụ thuộc bắc cầu của prometheus).
+- 2026-10-28: Metric: `http_request_duration_seconds{route,method,code_class}` + `auth_rejected_total{reason}` + `zalo_exchange_total{result}` + `webhook_verify_total{result}` + `webhook_verify_duration_seconds` + `deposit_outcome_total{status}` + `hold_lock_conflict_total` + `booking_commit_duration_seconds` + `ratelimit_rejected_total{route}` + Go/process collectors. M3: mọi label là enum (route pattern, method, code_class 2xx..5xx, reason, result, status); test regex chặn chữ số trong label (trừ code_class/le bucket).
+- 2026-10-28: M1 tiêm metrics: `ratelimit.Observer`/`auth.Observer` (variadic Middleware/Require), functional option `WithExchangeMetrics`/`WithHoldConflictMetrics`/`WithWebhookMetrics`, `RouterConfig.AuthObserver`. Tất cả nil-safe -> test cũ không đổi. M2: `Metrics.Middleware` bọc ngoài router, `route = r.Pattern` đọc SAU next (rỗng -> "unmatched"); 401 trước inner mux -> route="/api/" (không lộ id).
+- 2026-10-28: M5: listener thứ 2 `METRICS_ADDR` (mặc định `127.0.0.1:9091`, `off` = tắt) chạy cùng `errgroup` với API, graceful chung; `/metrics` + `/healthz`. `/metrics` KHÔNG mount trên router public (test 404). M6: `infra/observability/{prometheus.yml,alerts.yml,grafana_villasync.json}` (mẫu Home-lab).
+- 2026-10-28: **Sửa lỗi lộ path trong log** (đã nêu ở Câu hỏi mở): `auth.Require` reject bỏ `r.URL.Path` (chứa Zalo id ở `/api/ctvs/{userId}`), chỉ log method+reason. Test cũ không phụ thuộc field path.
 
 ## Câu hỏi mở / chờ quyết
 - (T5, user làm) U1 đăng ký Zalo App/Mini App + App Secret; U2 chạy `cmd/zaloprobe`; U3 PayOS D3; U4 xác nhận trường khai báo lưu trú (Luật Cư trú 68/2020/QH14 Điều 30); U5 quyền + hành vi lưu ảnh của `scanQRCode`.
@@ -172,7 +178,6 @@
 - (T5 1/6) U2: chạy `ZALO_APP_SECRET=... go run ./cmd/zaloprobe < token.txt` trên máy có token Mini App thật; `verdict=unexpected_shape` -> sửa adapter `internal/zalo` trước khi bật prod.
 - (T5 1/6) Token Zalo của Mini App có lưu/thu hồi phía Zalo không (getAccessToken mỗi 13')? Nếu Zalo rate-limit Graph `me` -> cân nhắc cache theo hash token ≤ TTL JWT.
 - (T5 3a) U3 thêm: `data.accountNumber` của PayOS là STK thật hay số tài khoản ảo (VA)? Nếu VA -> mọi xác minh VF bị REJECTED (fail closed) -> dùng runbook V5(b) trong 07 §4.
-- (T5 3b) `auth.Require` (bearer middleware, cũ) vẫn log `r.URL.Path` khi 401 -> `/api/ctvs/{userId}` lộ Zalo id vào log. Đề xuất: đổi sang route pattern như `httpjson` (chưa sửa: ngoài phạm vi TASK 3).
 - (T5 4) U5: `scanQRCode` của Zalo có xin quyền / có lưu ảnh không? Nếu CÓ lưu ảnh -> tắt nút "Quét CCCD", chỉ giữ "Nhập tay", chuyển WASM (V7b) ở W6.
 - (T5 3b) U6: đối chiếu `backend/internal/truststay/bank_names_vietqr.go` với danh sách thành viên NAPAS; sửa qua script, không sửa tay.
 - (T5 2/6 nợ W6) Xem/hủy mã mời đang chờ; deep link Mini App kèm mã (`getRouteParams`); denylist Redis nếu cần thu hồi tức thì (< 15').

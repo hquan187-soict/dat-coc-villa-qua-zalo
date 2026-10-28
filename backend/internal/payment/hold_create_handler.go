@@ -19,15 +19,33 @@ const holdCreateRoute = "POST /api/holds"
 // HoldCreateHandler serves POST /api/holds. Host comes from tenant ctx (CTV auth mapping is
 // pending). Logs carry property/hold ids + status only: never guest name, account or QR.
 type HoldCreateHandler struct {
-	db     tenant.TxBeginner
-	locker HoldLocker
-	log    *slog.Logger
-	now    func() time.Time
-	rnd    io.Reader
+	db      tenant.TxBeginner
+	locker  HoldLocker
+	log     *slog.Logger
+	now     func() time.Time
+	rnd     io.Reader
+	metrics HoldConflictObserver
 }
 
-func NewHoldCreateHandler(db tenant.TxBeginner, locker HoldLocker, log *slog.Logger) *HoldCreateHandler {
-	return &HoldCreateHandler{db: db, locker: locker, log: log, now: time.Now, rnd: rand.Reader}
+// HoldConflictObserver counts hold-lock conflicts (satisfied by *metrics.Metrics).
+type HoldConflictObserver interface {
+	HoldLockConflict()
+}
+
+// HoldCreateOption configures a HoldCreateHandler.
+type HoldCreateOption func(*HoldCreateHandler)
+
+// WithHoldConflictMetrics wires hold-lock conflict counting.
+func WithHoldConflictMetrics(m HoldConflictObserver) HoldCreateOption {
+	return func(h *HoldCreateHandler) { h.metrics = m }
+}
+
+func NewHoldCreateHandler(db tenant.TxBeginner, locker HoldLocker, log *slog.Logger, opts ...HoldCreateOption) *HoldCreateHandler {
+	h := &HoldCreateHandler{db: db, locker: locker, log: log, now: time.Now, rnd: rand.Reader}
+	for _, o := range opts {
+		o(h)
+	}
+	return h
 }
 
 func (h *HoldCreateHandler) Register(mux *http.ServeMux) {
@@ -73,6 +91,9 @@ func (h *HoldCreateHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		h.reject(w, r, p.PropertyID, http.StatusConflict, "rooms_unavailable")
 		return
 	case errors.Is(err, holdlock.ErrRoomConflict):
+		if h.metrics != nil {
+			h.metrics.HoldLockConflict()
+		}
 		h.reject(w, r, p.PropertyID, http.StatusConflict, "room_held")
 		return
 	case errors.Is(err, ErrPricingNotConfigured):

@@ -1,0 +1,24 @@
+# Alert rules for VillaSync (07 §6). Tune thresholds to real traffic before production.
+groups:
+  - name: villasync
+    rules:
+      - alert: WebhookVerifyFailureSpike
+        expr: sum(rate(webhook_verify_total{result="rejected"}[5m])) > 0.2
+        for: 10m
+        labels: { severity: warning }
+        annotations:
+          summary: "PayOS webhook verification failures are spiking"
+      - alert: HighServerErrorRate
+        expr: >
+          sum(rate(http_request_duration_seconds_count{code_class="5xx"}[5m]))
+          / sum(rate(http_request_duration_seconds_count[5m])) > 0.02
+        for: 5m
+        labels: { severity: critical }
+        annotations:
+          summary: "5xx error rate above 2% over 5 minutes"
+      - alert: SlowBookingCommit
+        expr: histogram_quantile(0.95, sum(rate(booking_commit_duration_seconds_bucket[5m])) by (le)) > 0.5
+        for: 10m
+        labels: { severity: warning }
+        annotations:
+          summary: "p95 booking commit above 500ms"
