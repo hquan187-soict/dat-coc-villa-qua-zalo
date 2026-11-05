@@ -1,0 +1,14 @@
+[Unit]
+Description=Daily VillaSync Postgres backup at 02:00 ICT
+Documentation=file:///opt/villasync/infra/README_deploy.md
+
+[Timer]
+# 02:00 Asia/Ho_Chi_Minh (systemd >= v252 honours the timezone suffix).
+OnCalendar=*-*-* 02:00:00 Asia/Ho_Chi_Minh
+# Run on next boot if the machine was off at 02:00 (laptops / home-lab power cuts).
+Persistent=true
+RandomizedDelaySec=120
+Unit=villasync-backup.service
+
+[Install]
+WantedBy=timers.target

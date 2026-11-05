@@ -1,0 +1,17 @@
+# VillaSync metrics are exposed on the API's INTERNAL listener only (METRICS_ADDR=0.0.0.0:9091 in
+# compose), never published to the host or the Tunnel. Prometheus runs in the same compose network
+# (profile `observability`) and scrapes the `api` service over that network.
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+rule_files:
+  - alerts.yml
+alerting:
+  alertmanagers:
+    # Wire alertmanager:9093 here when deploying an external notification receiver (Zalo/Telegram/email).
+    - static_configs:
+        - targets: []
+scrape_configs:
+  - job_name: villasync-api
+    static_configs:
+      - targets: ["api:9091"]

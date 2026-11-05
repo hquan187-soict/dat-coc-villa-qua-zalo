@@ -1,0 +1,26 @@
+[Unit]
+Description=VillaSync Postgres backup (pg_dump -Fc -> R2)
+Documentation=file:///opt/villasync/infra/README_deploy.md
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=villasync
+Group=villasync
+# Secrets (DATABASE_URL, R2 rclone remote) live here, 0600, never world-readable.
+EnvironmentFile=/etc/villasync/backup.env
+WorkingDirectory=/opt/villasync
+ExecStart=/usr/bin/env bash /opt/villasync/infra/scripts/backup_pg.sh
+# Immediately prove the fresh dump restores; one failure fails the unit (alerting picks it up).
+ExecStartPost=/usr/bin/env bash -c 'DUMP_FILE="$(ls -t "${BACKUP_DIR:-/var/backups/villasync}"/villasync-*.dump | head -1)" bash /opt/villasync/infra/scripts/restore_verify.sh'
+# A Type=oneshot unit is bounded by TimeoutStartSec, which defaults to the manager's
+# DefaultTimeoutStartSec (90s on most distros). Dump + restore round-trip outgrows that as soon as
+# the database holds real bookings, and systemd would then SIGTERM a healthy backup and report a
+# failure. One hour is generous for a home-lab dataset; raise it rather than removing it.
+TimeoutStartSec=3600
+Nice=10
+IOSchedulingClass=idle
+
+[Install]
+WantedBy=multi-user.target

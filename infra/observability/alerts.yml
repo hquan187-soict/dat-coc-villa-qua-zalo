@@ -1,0 +1,54 @@
+# Alert rules for VillaSync. Tune thresholds to real traffic before production.
+groups:
+  - name: villasync
+    rules:
+      - alert: ApiDown
+        expr: up{job="villasync-api"} == 0
+        for: 1m
+        labels: { severity: critical }
+        annotations:
+          summary: "VillaSync API metrics target is unreachable"
+      - alert: WebhookVerifyFailureSpike
+        expr: sum(rate(webhook_verify_total{result="rejected"}[5m])) > 0.2
+        for: 10m
+        labels: { severity: warning }
+        annotations:
+          summary: "PayOS webhook verification failures are spiking"
+      - alert: StaleWebhookAccepted
+        expr: sum(increase(payment_webhook_stale_timestamp_total{action="accepted"}[15m])) > 0
+        for: 0m
+        labels: { severity: warning }
+        annotations:
+          summary: "An authentic PayOS webhook outside the 5-minute timestamp window was accepted"
+      - alert: HighServerErrorRate
+        expr: >
+          sum(rate(http_request_duration_seconds_count{code_class="5xx"}[5m]))
+          / sum(rate(http_request_duration_seconds_count[5m])) > 0.02
+        for: 5m
+        labels: { severity: critical }
+        annotations:
+          summary: "5xx error rate above 2% over 5 minutes"
+      - alert: SlowBookingCommit
+        expr: histogram_quantile(0.95, sum(rate(booking_commit_duration_seconds_bucket[5m])) by (le)) > 0.5
+        for: 10m
+        labels: { severity: warning }
+        annotations:
+          summary: "p95 booking commit above 500ms"
+      - alert: AuthDenylistUnavailable
+        expr: sum(increase(auth_denylist_unavailable_total[5m])) > 0
+        for: 1m
+        labels: { severity: critical }
+        annotations:
+          summary: "Redis JWT denylist check failed open (Redis unreachable)"
+      - alert: HighAuthRejectionRate
+        expr: sum(rate(auth_rejected_total[5m])) > 1
+        for: 5m
+        labels: { severity: warning }
+        annotations:
+          summary: "Bearer token rejections exceeding 1 req/s over 5 minutes"
+      - alert: HighRateLimitRejectionRate
+        expr: sum(rate(ratelimit_rejected_total[5m])) > 2
+        for: 5m
+        labels: { severity: warning }
+        annotations:
+          summary: "Rate limiter rejections exceeding 2 req/s over 5 minutes"

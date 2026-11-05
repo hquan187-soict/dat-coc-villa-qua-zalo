@@ -1,0 +1,12 @@
+# Load any dashboard JSON dropped into /var/lib/grafana/dashboards (we mount grafana_villasync.json).
+apiVersion: 1
+providers:
+  - name: villasync
+    orgId: 1
+    folder: VillaSync
+    type: file
+    disableDeletion: false
+    allowUiUpdates: true
+    options:
+      path: /var/lib/grafana/dashboards
+      foldersFromFilesStructure: false

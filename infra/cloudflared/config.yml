@@ -1,0 +1,35 @@
+# Cloudflare Tunnel ingress for the home-lab stack.
+# Placeholders <...> + the credentials file are provisioned by the user: create the tunnel
+# `cloudflared tunnel create villasync`, copy the printed <TUNNEL_ID>.json credentials next to this
+# file, and point the DNS CNAMEs admin/api -> <TUNNEL_ID>.cfargotunnel.com.
+#
+# Zero Trust Access (configured in the Cloudflare dashboard, NOT here). A Bypass must be its own
+# path-scoped application: a Bypass policy added inside the hostname's application does not
+# override that application's Allow/Block, which is how a webhook ends up 403.
+#
+#   admin.<domain>  -- the Host's browser. Next.js proxies /api/* and /auth/* to this api service,
+#                      so every interactive path lives on THIS hostname.
+#     - app "admin public"  path /v/*      -> Bypass, Everyone. Guests scan the TrustStay badge
+#                                             QR; an Access login screen breaks it.
+#     - app "admin oauth"   path /auth/*   -> Bypass, Everyone. Zalo redirects the browser here
+#                                             with ?code=; the app then sets its own HttpOnly
+#                                             session. An Access interstitial kills the callback.
+#     - app "admin"         the hostname   -> Allow, selector Emails = Host operator allowlist.
+#
+#   api.<domain>    -- machine traffic only: the Zalo Mini App (Bearer JWT) and PayOS webhooks.
+#     - Bypass, Everyone, for the whole hostname. Access cannot gate either caller: a Mini App
+#       webview cannot complete an interactive login, and a signed webhook has no browser at all.
+#       Authentication here is the app's own JWT + HMAC signature + rate limits, not Access.
+#     - The PayOS webhook path is POST /webhooks/payos/{channel} (NO /api prefix).
+#     - GET /healthz must stay reachable for the deploy checks.
+
+tunnel: <TUNNEL_ID>
+credentials-file: /etc/cloudflared/<TUNNEL_ID>.json
+
+ingress:
+  - hostname: admin.<domain>
+    service: http://admin:3000
+  - hostname: api.<domain>
+    service: http://api:8080
+  # Everything else is rejected at the edge.
+  - service: http_status:404
