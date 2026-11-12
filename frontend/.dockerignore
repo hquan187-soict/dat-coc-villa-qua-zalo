@@ -1,0 +1,12 @@
+# Frontend build context (apps/*/Dockerfile). Install from the lockfile; never copy local modules.
+**/node_modules
+**/.next
+**/dist
+**/www
+**/e2e
+**/*.env
+**/.env*
+!**/.env.example
+*.log
+**/playwright-report
+**/test-results

@@ -1,0 +1,45 @@
+# apps/* = UIs, packages/* = shared. The root package holds no code,
+# so it has no test/typecheck script.
+packages:
+  - "apps/*"
+  - "packages/*"
+
+# Kept so a script added to the root package later is picked up by `pnpm -r`.
+includeWorkspaceRoot: true
+
+# Exact versions, each published >= 2 weeks before 2026-10-27 (vite pinned for vitest too).
+catalog:
+  typescript: 7.0.2
+  vitest: 5.0.5
+  zod: 4.6.7
+  react: 19.3.0
+  react-dom: 19.3.0
+  "@types/react": 19.3.0
+  "@types/react-dom": 19.3.0
+  vite: 8.3.4
+  "@vitejs/plugin-react": 6.1.2
+  zmp-sdk: 2.53.1
+  zmp-ui: 1.11.14
+  zxing-wasm: 3.1.5 # published 2026-10-06 (>= 2 weeks before 2026-10-30); 3.1.6 too new (11 days)
+  qrcode: 1.5.4
+  "@types/qrcode": 1.5.6
+  "@testing-library/react": 16.3.3
+  "@testing-library/dom": 10.4.2
+  happy-dom: 21.0.4 # advisory high fix (21.0.1); matured >= 2 weeks per rule, user-approved early 2026-11-01
+  "@fontsource/be-vietnam-pro": 5.3.0
+  next: 16.4.6 # security upgrade 16.4.1 -> 16.4.6
+  tailwindcss: 4.3.3
+  "@tailwindcss/postcss": 4.3.3
+  "@types/node": 22.20.5
+  "@playwright/test": 1.63.0
+
+# Zalo Mini App: zmp-ui 1.11.14 is built for React 18 (react-is ^18, @react-spring 9.5.5).
+catalogs:
+  react18:
+    react: 18.3.1
+    react-dom: 18.3.1
+    "@types/react": 18.3.31
+    "@types/react-dom": 18.3.7
+
+overrides:
+  vite: 8.3.4
