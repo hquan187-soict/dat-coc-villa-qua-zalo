@@ -1,0 +1,27 @@
+/* Khách đến & Quét CCCD — tách khỏi ctv_theme.css để giữ mỗi file CSS dưới 200 dòng. */
+.ctv-arrival { width: 100%; display: grid; gap: 2px; padding: 12px; text-align: left; overflow-wrap: anywhere;
+  border: 1px solid var(--ctv-border); border-radius: 12px; background: var(--ctv-surface); color: var(--ctv-ink); }
+.ctv-arrival-on { border-left: 4px solid var(--ctv-data); background: var(--ctv-data-soft); }
+.ctv-arrival:disabled { background: var(--ctv-surface); color: var(--ctv-muted); opacity: 1; }
+.ctv-arrival-name { font-size: 18px; font-weight: 700; }
+.ctv-arrival-meta { font-size: 15px; color: var(--ctv-muted); }
+.ctv-arrival-done { font-size: 15px; font-weight: 700; color: var(--ctv-ok); }
+.ctv-checkin-actions { display: grid; gap: 8px; margin: 8px 0 4px; }
+.ctv-asm-note { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.ctv-asm-note .ctv-retry { margin: 0; font-size: 18px; min-height: 48px; display: inline-flex; align-items: center; }
+
+/* Tên khách & 4 số cuối CCCD ở màn xác nhận quầy */
+.ctv-confirm-name { font-size: 32px; line-height: 1.15; font-weight: 700; margin: 12px 0 10px; }
+.ctv-confirm-cccd { font-size: 28px; font-family: ui-monospace, monospace; letter-spacing: 2px; margin: 0 0 8px; color: var(--ctv-ink); }
+
+/* Viewfinder: live camera stream (never captured) under a fixed square aiming frame. */
+.ctv-viewfinder { padding-bottom: calc(var(--ctv-navbar, 60px) + env(safe-area-inset-bottom) + 96px); }
+.ctv-viewfinder-stage { position: relative; width: 100%; aspect-ratio: 1; margin: 12px 0; border-radius: 12px; overflow: hidden; background: var(--ctv-ink); }
+.ctv-viewfinder-video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.ctv-viewfinder-frame { position: absolute; inset: 14%; z-index: 1; border: 3px solid #fff; border-radius: 12px; box-shadow: 0 0 0 100vmax rgba(16, 32, 27, 0.55); }
+.ctv-viewfinder-hint { margin: 0 0 4px; font-size: 20px; font-weight: 700; }
+
+/* Confirm card: facts label left, value right. */
+.ctv-facts { margin: 16px 0 0; display: grid; grid-template-columns: auto 1fr; gap: 8px 16px; font-size: 17px; }
+.ctv-facts dt { color: var(--ctv-muted); }
+.ctv-facts dd { margin: 0; text-align: right; font-weight: 700; overflow-wrap: anywhere; }

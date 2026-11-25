@@ -1,0 +1,174 @@
+/* CTV / housekeeper UI.
+   Chrome is ink on a sage ground; the brand green is the ONE data hue (the deposit amount, the
+   hold countdown, the row being acted on) and never chrome; the primary action is near-black.
+   High contrast, 18px+ on actions, 44px+ touch targets, a thumb-zone action bar. */
+:root {
+  /* face: a sage ground one step off white, white cards on top */
+  --ctv-ground: #f2f5f2;
+  --ctv-surface: #ffffff;
+  --ctv-ink: #10201b;
+  --ctv-muted: #51615b;      /* >= 4.5:1 on ground and on surface */
+  --ctv-border: #dde4e0;
+  --ctv-rule: #e9edeb;
+  --ctv-data: #0b5c4a;       /* the one hue: on data only, < 1% of pixels */
+  --ctv-data-soft: #e2efea;
+  --ctv-primary: #1b2420;    /* near-black action */
+  --ctv-ok: #0b5c4a;    --ctv-ok-bg: #dff3e8;
+  --ctv-warn: #8a5a00;  --ctv-warn-bg: #fdefd3;  --ctv-warn-br: #efd49a;
+  --ctv-neg: #9b1c1c;   --ctv-neg-bg: #fbe9e7;
+  /* keep brand aliases used by sibling screens */
+  --ctv-brand: var(--ctv-data);
+  --ctv-held: var(--ctv-warn);
+  --ctv-booked: var(--ctv-neg);
+  --ctv-bg: var(--ctv-ground);
+
+  /* zmp-ui: drop Zalo blue so one palette rules — near-black primary, grey secondary, ink chrome */
+  --zaui-light-color-primary: #1b2420;
+  --zaui-light-button-primary-background-pressed: #000000;
+  --zaui-light-button-secondary-background: #eceeed;
+  --zaui-light-button-secondary-background-pressed: #dcdfde;
+  --zaui-light-button-secondary-text: #10201b;
+  --zaui-light-button-secondary-icon: #10201b;
+  --zaui-light-button-tertiary-text: #10201b;
+  --zaui-light-button-tertiary-icon: #10201b;
+  --zaui-light-bottom-navigation-active-color: #10201b;
+  --zaui-light-bottom-navigation-color: #5f6368;   /* inactive label: lift to >= 4.5:1 */
+  --zaui-light-tabbar-label: #5f6368;
+  --zaui-light-tabbar-active-line: #10201b;
+  --zaui-light-tabbar-label-active: #10201b;
+  --zaui-light-input-hover-border-color: #10201b;
+
+  font-family: "Be Vietnam Pro", system-ui, sans-serif;
+  color: var(--ctv-ink);
+  background: var(--ctv-ground);
+}
+body, .ctv-root, .ctv-tabs {
+  background: var(--ctv-ground);
+  color: var(--ctv-ink);
+  font-family: "Be Vietnam Pro", system-ui, sans-serif;
+}
+.ctv-root button, .ctv-root input, .ctv-root textarea, .ctv-root .zaui-btn, .ctv-root .zaui-input-label {
+  font-family: "Be Vietnam Pro", system-ui, sans-serif;
+}
+.ctv-root .zaui-btn { border-radius: 8px; }
+.ctv-root .zaui-btn-disabled, .ctv-root .zaui-btn:disabled { background: #cbd5e1; color: #334155; opacity: 1; }
+.ctv-screen { background: transparent; }
+.ctv-screen-list { padding-bottom: calc(var(--ctv-navbar, 60px) + env(safe-area-inset-bottom) + 36px); }
+.ctv-back { display: inline-flex; align-items: center; min-height: 48px; padding: 4px 12px 4px 0;
+  border: 0; background: none; color: var(--ctv-ink); font-size: 18px; font-weight: 700; cursor: pointer; }
+.ctv-guest-field { margin: 12px 0 0; }
+.ctv-guest-field input { font-size: 18px; min-height: 48px; border-radius: 8px; }
+.ctv-host-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; padding: 6px 16px; background: var(--ctv-surface); border-bottom: 1px solid var(--ctv-border); font-size: 16px; color: var(--ctv-muted); }
+.ctv-host-bar strong { color: var(--ctv-ink); }
+.ctv-host-bar .ctv-retry { margin: 0; font-size: 18px; min-height: 48px; display: inline-flex; align-items: center; }
+.ctv-host-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.ctv-join-drawer { background: var(--ctv-surface); border-bottom: 1px solid var(--ctv-border); }
+.ctv-mono, .ctv-root .ctv-mono, .ctv-root .ctv-mono input { font-family: ui-monospace, monospace; }
+.ctv-title { font-size: 24px; line-height: 1.25; font-weight: 700; letter-spacing: -0.01em; margin: 4px 0 12px; color: var(--ctv-ink); }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
+.ctv-page { padding-bottom: calc(var(--ctv-navbar, calc(60px + env(safe-area-inset-bottom))) + var(--ctv-thumb, 180px) + 24px); }
+.ctv-root button:focus-visible, .ctv-root a:focus-visible, .ctv-root input:focus-visible, .ctv-root textarea:focus-visible,
+.ctv-root .zaui-btn:focus-visible, .ctv-asm-details summary:focus-visible { outline: 2px solid var(--ctv-ink); outline-offset: 2px; }
+.ctv-root .zaui-bottom-navigation-item:focus-visible { outline: 2px solid var(--ctv-ink); outline-offset: -2px; }
+.ctv-page button, .ctv-screen button, .ctv-login button { min-height: 48px; font-size: 18px; }
+.ctv-sub { margin: 0 0 12px; font-size: 16px; color: var(--ctv-muted); }
+/* the one hue, on data only: a count a CTV reads out loud (rooms free, nights, rooms held) */
+.ctv-free { color: var(--ctv-data); font-variant-numeric: tabular-nums; font-weight: 700; }
+/* a zero is printed, never signalled: the hue would read as "that is fine" */
+.ctv-zero { color: var(--ctv-muted); font-variant-numeric: tabular-nums; font-weight: 700; }
+.ctv-hint { margin: 4px 0 0; font-size: 15px; color: var(--ctv-muted); }
+.ctv-empty { margin: 8px 0; padding: 14px 12px; font-size: 17px; color: var(--ctv-muted);
+  border: 1px dashed var(--ctv-border); border-radius: 12px; background: var(--ctv-surface); }
+.ctv-section-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px;
+  margin: 20px 0 8px; font-size: 18px; font-weight: 700; color: var(--ctv-ink); }
+.ctv-section-meta { font-size: 15px; font-weight: 400; color: var(--ctv-muted); }
+.ctv-pill { flex: none; white-space: nowrap; padding: 2px 8px; border-radius: 8px; font-size: 15px; font-weight: 700; }
+.ctv-pill-neg { background: var(--ctv-neg-bg); color: var(--ctv-neg); }
+.ctv-retry { display: block; margin: 8px 0 0; padding: 0; border: 0; background: none;
+  color: var(--ctv-ink); font-weight: 700; text-decoration: underline; }
+
+/* Villa list: two-line rows, so two villas in one commune are told apart by their address. */
+.ctv-picks { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.ctv-pick { width: 100%; display: grid; gap: 2px; padding: 12px; text-align: left; overflow-wrap: anywhere;
+  border: 1px solid var(--ctv-border); border-radius: 12px; background: var(--ctv-surface); color: var(--ctv-ink); }
+.ctv-pick-name { font-size: 18px; font-weight: 700; }
+.ctv-pick-meta { font-size: 15px; color: var(--ctv-muted); }
+.ctv-skeleton { height: 68px; background: var(--ctv-rule); border-style: solid; }
+
+/* The window header: the period of the ledger below, one step either side. */
+.ctv-window { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 4px 0 0; }
+.ctv-window-period { flex: 1; margin: 0; text-align: center; font-size: 18px; font-weight: 700;
+  font-variant-numeric: tabular-nums; color: var(--ctv-ink); }
+.ctv-window-step { flex: none; width: 56px; min-height: 48px; font-size: 24px; line-height: 1;
+  border: 1px solid var(--ctv-border); border-radius: 12px; background: var(--ctv-surface); color: var(--ctv-ink); }
+.ctv-window-step:disabled { color: var(--ctv-muted); background: var(--ctv-rule); }
+
+.ctv-nights { list-style: none; margin: 12px 0; padding: 0; display: grid; gap: 8px; }
+.ctv-night { width: 100%; min-height: 56px; display: flex; justify-content: space-between; align-items: center;
+  padding: 8px 12px; border: 1px solid var(--ctv-border); border-radius: 12px; background: var(--ctv-surface); color: var(--ctv-ink); font-size: 18px; }
+.ctv-night-selected { border-left: 4px solid var(--ctv-data); background: var(--ctv-data-soft); font-weight: 700; }
+/* A full night is not tappable: the row goes quiet and the pill carries the signal (no red row). */
+.ctv-night-full { background: var(--ctv-rule); color: var(--ctv-muted); }
+/* 400 even on a selected row: the counts are the row's meta, the date is its identity. */
+.ctv-night-counts { font-size: 15px; font-weight: 400; color: var(--ctv-muted); font-variant-numeric: tabular-nums; }
+.ctv-night-label { font-weight: 700; }
+.ctv-rooms { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
+.ctv-room { min-width: 96px; min-height: 48px; font-size: 18px; border-radius: 10px; border: 1px solid var(--ctv-border); background: var(--ctv-surface); color: var(--ctv-ink); }
+.ctv-room-on { border-color: var(--ctv-primary); background: var(--ctv-primary); color: #fff; }
+.ctv-room:disabled { border-color: var(--ctv-border); color: var(--ctv-muted); background: var(--ctv-rule); }
+/* Every thumb bar sits ABOVE the fixed bottom navigation: at bottom 0 the tab bar covered its
+   buttons on a real phone (hold form, 2026-11-12). --ctv-navbar = the nav's measured height
+   (use_navbar_height.ts), which already includes safe-area-inset-bottom. */
+.ctv-thumb-bar { position: fixed; left: 0; right: 0; bottom: var(--ctv-navbar, 60px); display: grid; gap: 8px; padding: 12px 16px;
+  background: var(--ctv-surface); border-top: 1px solid var(--ctv-border); box-shadow: 0 -4px 14px rgba(16, 32, 27, 0.08); }
+.ctv-summary { margin: 0; display: grid; gap: 2px; font-size: 16px; color: var(--ctv-muted); }
+.ctv-summary-key { font-size: 18px; color: var(--ctv-ink); }
+.ctv-summary-dates { font-size: 15px; font-variant-numeric: tabular-nums; }
+.ctv-queue-count { margin: 0 0 8px; font-size: 15px; color: var(--ctv-muted); }
+.ctv-queue-count strong { color: var(--ctv-ink); }
+.ctv-error, [role="alert"] { color: var(--ctv-neg); font-size: 17px; font-weight: 700; }
+
+/* QR deposit screen — the amount is the screen's answer, the countdown its signature clock */
+.ctv-amount { font-size: 40px; line-height: 1.05; font-weight: 700; margin: 4px 0; color: var(--ctv-data); font-variant-numeric: tabular-nums; }
+.ctv-ref { font-size: 22px; letter-spacing: 1px; font-family: ui-monospace, monospace; }
+.ctv-qr, .ctv-qr-placeholder { display: block; width: 240px; height: 240px; margin: 12px auto; background: var(--ctv-surface); border: 1px solid var(--ctv-border); border-radius: 12px; }
+.ctv-countdown { font-size: 16px; color: var(--ctv-muted); margin: 12px 0 6px; }
+.ctv-countdown p { margin: 0 0 8px; }
+.ctv-countdown [role="timer"] { font-variant-numeric: tabular-nums; font-weight: 700; font-size: 22px; color: var(--ctv-ink); }
+.ctv-countdown-low [role="timer"] { color: var(--ctv-neg); }
+.ctv-countdown-track { display: block; height: 6px; border-radius: 4px; background: var(--ctv-rule); overflow: hidden; margin: 0 0 12px; }
+.ctv-countdown-track > i { display: block; height: 100%; background: var(--ctv-data); border-radius: 4px; }
+.ctv-countdown-low .ctv-countdown-track > i { background: var(--ctv-warn); }
+
+/* status blocks — pale tints, dark same-hue text, no shadow */
+.ctv-banner { padding: 10px 12px; border-radius: 10px; border: 1px solid var(--ctv-border); background: var(--ctv-surface); font-size: 17px; margin: 8px 0; }
+.ctv-banner-ok { background: var(--ctv-ok-bg); border-color: var(--ctv-ok-bg); color: var(--ctv-ok); font-weight: 700; }
+.ctv-banner-warn { background: var(--ctv-warn-bg); border-color: var(--ctv-warn-br); color: var(--ctv-warn); font-weight: 700; }
+.ctv-token { width: 100%; font-size: 18px; font-family: ui-monospace, monospace; }
+.ctv-host-list { list-style: none; margin: 12px 0; padding: 0; display: grid; gap: 10px; }
+.ctv-host-list button { min-height: 56px; }
+.ctv-invite { display: grid; gap: 12px; margin: 12px 0; }
+.ctv-invite input { font-size: 18px; min-height: 48px; }
+.ctv-asm-details { border: 1px solid var(--ctv-border); border-radius: 10px; padding: 8px 12px; background: var(--ctv-surface); }
+.ctv-asm-details summary { cursor: pointer; margin: 0; list-style: none; min-height: 48px; align-items: center; }
+.ctv-asm-caret { flex: none; transition: transform 0.15s ease; }
+.ctv-asm-details[open] .ctv-asm-caret { transform: rotate(180deg); }
+.ctv-asm-body { display: grid; gap: 12px; margin-top: 8px; }
+.ctv-field-label { margin: 4px 0 -4px; font-size: 16px; color: var(--ctv-ink); }
+.ctv-gender { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.ctv-gender button { min-height: 48px; font-size: 18px; }
+.ctv-share { display: grid; gap: 8px; margin: 10px 0; }
+.ctv-qr-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.ctv-qr-head .ctv-title { margin-bottom: 4px; }
+.ctv-qr-head .ctv-retry { margin: 0; font-size: 18px; min-height: 48px; display: inline-flex; align-items: center; flex: none; }
+.ctv-thumb-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.ctv-hold-meta { margin: 0 0 8px; font-size: 16px; color: var(--ctv-muted); overflow-wrap: anywhere; }
+.ctv-hold-meta strong { color: var(--ctv-ink); }
+.ctv-active-hold { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px; margin: 0 0 12px; text-align: left; border-radius: 12px; border: 1px solid var(--ctv-border); border-left: 4px solid var(--ctv-data); background: var(--ctv-data-soft); color: var(--ctv-ink); }
+.ctv-active-hold .ctv-retry { margin: 0; font-size: 18px; min-height: 48px; display: inline-flex; align-items: center; flex: none; color: var(--ctv-ink); }
+.ctv-selected-stay { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px; margin: 10px 0 4px; border-radius: 10px; border: 1px solid var(--ctv-border); border-left: 4px solid var(--ctv-data); background: var(--ctv-data-soft); font-size: 17px; font-weight: 700; }
+.ctv-selected-stay .ctv-retry { margin: 0; font-size: 18px; min-height: 48px; display: inline-flex; align-items: center; }
+.ctv-day-switch { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 0 0 12px; }
+.ctv-share button, .ctv-thumb-pair button { min-height: 48px; font-size: 18px; }
+@media (max-height: 850px) { .ctv-qr, .ctv-qr-placeholder { width: 200px; height: 200px; margin: 8px auto; } }
+.ctv-link { font-family: ui-monospace, monospace; word-break: break-all; user-select: all; }
