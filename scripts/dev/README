@@ -1,0 +1,43 @@
+scripts/dev — công cụ thử tại máy (không chạy trong CI, không chạm hệ thống thật)
+
+Mọi lệnh chạy từ gốc repo. Ảnh và log ra scripts/dev/out/ (đã gitignore).
+Không file nào ở đây đọc .env. Khoá ký dev token được lấy từ container api vào một biến shell
+và không bao giờ in ra.
+
+KHÔNG CẦN DOCKER (API giả, dữ liệu tổng hợp)
+  mock_api.mjs            API giả cho 8 màn admin; kịch bản full / empty / error.
+  mock_admin_serve.sh     Build admin trỏ vào API giả, mở ở :3100. Thêm "stop" để tắt.
+  admin_states.mjs        Chụp mọi màn admin và trạng thái mở (form, menu, rỗng, lỗi);
+                          báo trang tràn ngang và lỗi JS.
+  make_test_qr.mjs        Sinh ảnh QR dạng CCCD (người giả) để quét bằng Mini App.
+
+CẦN STAGING LOCAL ĐANG CHẠY (docker: villasync-api, villasync-admin)
+  dev_token.sh            Thư viện shell: mint_dev_token -> $DEV_TOKEN (15 phút).
+  staging_smoke.sh        Gọi 8 route đọc bằng dev token; SMOKE_HOLD=1 để tạo thêm 1 lượt giữ.
+  staging_browser.sh      Mint token rồi chạy một kịch bản trình duyệt staging_*.mjs.
+  staging_admin_tour.mjs  Đăng nhập, mở 8 màn ở 1440 và 390, đo tràn ngang, tải ASM, đăng xuất.
+  staging_money_keys.mjs  Gõ từng phím vào ô tiền; không lưu gì.
+  payossim.sh             Chuyển khoản giả lập (webhook đã ký, chỉ loopback). "setup <host-id>" một lần.
+  staging_deposit_setup.mjs  Qua giao diện admin: đặt giá mọi căn, thêm STK, xác minh bằng mã VF.
+  staging_deposit_flow.sh Luồng lõi qua API thật: giữ căn -> cọc đủ / lặp / thiếu / thừa / trễ / cạnh tranh.
+
+CẦN ĐỊA CHỈ CÔNG KHAI (Funnel)
+  brave_zalo_login.mjs    Nợ tuần 9: Brave chặn bước chuyển sang Zalo; in các trang đã đi qua.
+
+DÙNG CHUNG
+  dev_env.mjs             Đường dẫn repo, địa chỉ từ biến môi trường, Playwright của host-admin.
+  layout_invariants.mjs   Hai phép đo bố cục: phần tử vượt mép màn hình, nút bị phần tử khác che.
+                          Dùng bởi frontend/apps/ctv-miniapp/e2e/layout_check.mjs (cũng chạy trong CI).
+
+BIẾN MÔI TRƯỜNG
+  ADMIN_URL        admin staging nhìn từ máy này        mặc định http://127.0.0.1:3000
+  API_URL          API staging                           mặc định http://127.0.0.1:8080
+  PUBLIC_URL       địa chỉ Funnel, không có mặc định     https://<máy>.<tailnet>.ts.net
+  MOCK_PORT        cổng API giả                          mặc định 8181
+  MOCK_ADMIN_PORT  cổng admin chạy với API giả           mặc định 3100
+  STAGING_HOST_ID  host dùng để mint token               mặc định 1
+
+LƯU Ý
+  - /auth/* giới hạn 20 lượt mỗi phút cho một IP: mỗi kịch bản chỉ mở admin một lần.
+  - Đăng nhập và đăng xuất bằng cookie chỉ chạy qua PUBLIC_URL (API từ chối origin khác).
+  - Trình duyệt dùng là Chrome đã cài trên máy (Playwright channel "chrome").

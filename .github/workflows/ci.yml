@@ -1,0 +1,149 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: pw
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 10s --health-timeout 5s --health-retries 5
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s --health-timeout 5s --health-retries 5
+    env:
+      # Superuser cluster for RLS/hostctl integration tests; unset would make them t.Skip.
+      TEST_DATABASE_URL: postgres://postgres:pw@localhost:5432/postgres
+      TEST_REDIS_URL: redis://localhost:6379/0
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version: "1.27"
+          cache-dependency-path: backend/go.sum
+      - name: gofmt + go vet
+        run: |
+          test -z "$(gofmt -l cmd internal)"
+          go vet ./...
+      - name: golangci-lint
+        # v9 runs on node24; pin v2.15.0 (built for go1.27) for reproducible lint builds.
+        uses: golangci/golangci-lint-action@v9
+        with:
+          version: v2.15.0
+          working-directory: backend
+      - name: go test -race
+        run: go test -race ./...
+      # Pin govulncheck so the install is reproducible and reuses setup-go's build cache across runs.
+      # The vulnerability DB is fetched live at run time, so a pinned binary never stales the scan.
+      - name: govulncheck
+        env:
+          GOVULNCHECK_VERSION: v1.9.0
+        run: |
+          go install "golang.org/x/vuln/cmd/govulncheck@${GOVULNCHECK_VERSION}"
+          "$(go env GOPATH)/bin/govulncheck" ./...
+
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 12.15.0
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "22"
+          cache: pnpm
+          cache-dependency-path: frontend/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - name: typecheck
+        run: pnpm -r typecheck
+      - name: test
+        run: pnpm -r test --run
+      - name: build
+        run: pnpm -r build
+      - name: audit (prod deps, high+)
+        # Dev-only advisories (e.g. happy-dom) are tracked separately; gate prod high+.
+        run: pnpm audit --prod --audit-level high
+
+  layout:
+    # Mini App layout faults that only showed on a real phone: content past the screen
+    # edge, a control stuck under a fixed bar. Walks the real shell at 390 and 1440 in the runner's
+    # preinstalled Google Chrome (Playwright channel "chrome": no browser download).
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 12.15.0
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "22"
+          cache: pnpm
+          cache-dependency-path: frontend/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+        working-directory: frontend
+      - name: Mini App layout checks
+        run: node frontend/apps/ctv-miniapp/e2e/layout_check.mjs
+
+  docker:
+    runs-on: ubuntu-latest
+    needs: [backend, frontend]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: docker/setup-buildx-action@v4
+      - name: build api image
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: backend/Dockerfile
+          push: false
+          tags: villasync/api:ci
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - name: build admin image
+        uses: docker/build-push-action@v7
+        with:
+          context: frontend
+          file: frontend/apps/host-admin/Dockerfile
+          push: false
+          tags: villasync/admin:ci
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - name: build miniapp image
+        uses: docker/build-push-action@v7
+        with:
+          context: frontend
+          file: frontend/apps/ctv-miniapp/Dockerfile
+          push: false
+          tags: villasync/miniapp:ci
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
