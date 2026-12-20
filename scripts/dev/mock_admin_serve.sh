@@ -1,5 +1,5 @@
 #!/bin/sh
-# Serve the admin PRODUCTION build against the mock API: every screen opens with no JWT, no Docker.
+# Serve the admin production build with simulated Zalo sign-in, no Docker.
 #   sh scripts/dev/mock_admin_serve.sh         build + start (mock API :8181, admin :3100)
 #   sh scripts/dev/mock_admin_serve.sh stop    stop both
 # Ports: MOCK_PORT (8181), MOCK_ADMIN_PORT (3100). Logs: scripts/dev/out/mock/.
@@ -42,4 +42,4 @@ while [ "$i" -lt 40 ]; do
   perl -e 'select(undef,undef,undef,0.5)'
 done
 curl -s -o /dev/null -w "admin :$ADMIN_PORT -> %{http_code}\n" "http://127.0.0.1:$ADMIN_PORT/properties"
-curl -s -o /dev/null -w "mock  :$MOCK_PORT -> %{http_code}\n" "http://127.0.0.1:$MOCK_PORT/api/me"
+curl -s -o /dev/null -w "mock  :$MOCK_PORT -> %{http_code} (expected 401 before login)\n" "http://127.0.0.1:$MOCK_PORT/api/me"

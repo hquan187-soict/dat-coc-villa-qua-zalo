@@ -20,7 +20,10 @@ async function shot(name, width, path, act) {
   page.on("console", (m) => {
     if (m.type() === "error" && !/favicon|404|500/.test(m.text())) errors.push(`${name}@${width}: ${m.text().slice(0, 120)}`);
   });
-  await page.goto(MOCK_ADMIN_URL + path);
+  await page.goto(MOCK_ADMIN_URL + "/auth/zalo/web/start");
+  await page.getByRole("heading", { name: "Lịch căn" }).waitFor();
+  if (path !== "/") await page.goto(MOCK_ADMIN_URL + path);
+  await page.locator("#admin-nav").waitFor({ state: "attached" });
   await page.getByRole("heading", { level: 1 }).waitFor();
   await page.waitForLoadState("networkidle");
   if (act) await act(page);

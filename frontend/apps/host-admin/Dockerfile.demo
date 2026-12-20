@@ -13,7 +13,7 @@ COPY apps/ctv-miniapp/package.json apps/ctv-miniapp/package.json
 RUN pnpm install --frozen-lockfile
 
 COPY . .
-ENV API_ORIGIN=http://127.0.0.1:8181 NEXT_PUBLIC_DISABLE_DEV_TOKEN=true NEXT_PUBLIC_DEMO_MODE=true
+ENV API_ORIGIN=http://127.0.0.1:8181 NEXT_PUBLIC_DISABLE_DEV_TOKEN=true
 RUN pnpm --filter host-admin build
 
 FROM node:22-slim AS runner

@@ -157,7 +157,7 @@ Máy chủ miễn phí của Render sẽ ngủ khi không có ai truy cập. L�
 sh scripts/dev/mock_admin_serve.sh
 ```
 
-Chạy xong là có thể mở thẳng [trang quản lý căn](http://127.0.0.1:3100/properties) vì mock API ở cổng 8181 đã cấp sẵn phiên đăng nhập. Khi xem xong, chạy `sh scripts/dev/mock_admin_serve.sh stop` để tắt cả admin và mock API.
+Mở [trang quản lý](http://127.0.0.1:3100/) rồi chọn **Đăng nhập bằng Zalo** để vào lịch căn. Mock API mô phỏng đăng nhập ngay trên máy, không cần tài khoản Zalo. Khi xem xong, chạy `sh scripts/dev/mock_admin_serve.sh stop` để tắt cả admin và mock API.
 
 ### Chạy cả backend và admin
 

@@ -1,8 +1,8 @@
 // Mock of the Go API for the 8 admin screens: synthetic data, no real token, no real person.
 // Run: node frontend/apps/host-admin/demo/mock_api.mjs (MOCK_PORT defaults to 8181, loopback only)
-// Scenario switch: POST /__scenario/<full|empty|error>. /auth/session/refresh always answers, so
-// the admin signs itself in without a JWT.
+// Scenario switch: POST /__scenario/<full|empty|error>. Sign in via /auth/zalo/web/start.
 import http from "node:http";
+import { handleSession, requireBearer } from "./mock_auth.mjs";
 
 const PORT = Number(process.env.MOCK_PORT ?? 8181);
 const BADGE_ORIGIN = process.env.MOCK_BADGE_ORIGIN ?? "https://villasync.example";
@@ -64,10 +64,8 @@ http.createServer(async (req, res) => {
   const key = `${req.method} ${url.pathname}`;
   try {
     if (key.startsWith("POST /__scenario/")) { scenario = url.pathname.split("/").pop(); return send(res, 200, { scenario }); }
-    if (key === "POST /auth/session/refresh") {
-      const now = new Date();
-      return send(res, 200, { kind: "session", token: "mock-design-session", expiresAt: new Date(now.getTime() + 900_000).toISOString(), serverTime: now.toISOString(), hostId: 1, role: "host" });
-    }
+    if (url.pathname.startsWith("/auth/")) return handleSession(req, res, key, send);
+    if (url.pathname.startsWith("/api/") && !requireBearer(req, res, send)) return;
     if (key === "GET /api/me") return send(res, 200, { sub: "host_1", hostId: 1, role: "host" });
     if (scenario === "error" && req.method === "GET") return send(res, 500, { error: "internal" });
     if (key === "GET /api/properties") return send(res, 200, { properties: scenario === "empty" ? [] : properties });
