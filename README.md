@@ -143,6 +143,11 @@ Backend viết bằng Go 1.27, dùng `pgx/v5` để kết nối với PostgreSQL
 
 Môi trường mình dùng là macOS, với Node.js 22 (cụ thể là 22.19.0) và pnpm 12.15.0 cho frontend. Mỗi nhóm lệnh bên dưới đều bắt đầu từ thư mục gốc của repo.
 
+### Bản demo online
+
+Mình dùng mock API cho [bản demo trang quản lý](https://dat-coc-villa-qua-zalo.onrender.com). Dữ liệu giả dùng chung, bạn đừng nhập thông tin thật nhé.
+Máy chủ miễn phí của Render sẽ ngủ khi không có ai truy cập. Lần đầu mở lại có thể mất khoảng một phút.
+
 ### Xem admin với dữ liệu giả, không cần Docker
 
 Để chạy bản này, máy cần có `sh`, `curl`, `lsof` và Perl. Nhớ kiểm tra hai cổng 3100 và 8181 trước khi chạy vì script sẽ dừng tiến trình đang nghe trên hai cổng đó.

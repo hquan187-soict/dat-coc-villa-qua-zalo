@@ -1,0 +1,28 @@
+# Build context = frontend/, matching the host-admin Dockerfile.
+FROM node:22-slim AS builder
+WORKDIR /app
+ENV PNPM_HOME=/pnpm CI=true
+RUN corepack enable && corepack prepare pnpm@12.15.0 --activate
+
+COPY pnpm-workspace.yaml pnpm-lock.yaml package.json ./
+COPY packages/api-contract/package.json packages/api-contract/package.json
+COPY packages/cccd-core/package.json packages/cccd-core/package.json
+COPY packages/vi-format/package.json packages/vi-format/package.json
+COPY apps/host-admin/package.json apps/host-admin/package.json
+COPY apps/ctv-miniapp/package.json apps/ctv-miniapp/package.json
+RUN pnpm install --frozen-lockfile
+
+COPY . .
+ENV API_ORIGIN=http://127.0.0.1:8181 NEXT_PUBLIC_DISABLE_DEV_TOKEN=true NEXT_PUBLIC_DEMO_MODE=true
+RUN pnpm --filter host-admin build
+
+FROM node:22-slim AS runner
+WORKDIR /app
+ENV NODE_ENV=production PORT=10000 HOSTNAME=0.0.0.0 API_ORIGIN=http://127.0.0.1:8181
+COPY --from=builder --chown=node:node /app/apps/host-admin/.next/standalone ./
+COPY --from=builder --chown=node:node /app/apps/host-admin/.next/static ./apps/host-admin/.next/static
+COPY apps/host-admin/demo ./demo
+
+USER node
+EXPOSE 10000
+ENTRYPOINT ["sh", "demo/entrypoint.sh"]

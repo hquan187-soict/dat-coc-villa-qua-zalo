@@ -1,0 +1,10 @@
+services:
+  - type: web
+    name: dat-coc-villa-qua-zalo
+    runtime: docker
+    plan: free
+    branch: main
+    autoDeployTrigger: commit
+    dockerfilePath: ./frontend/apps/host-admin/Dockerfile.demo
+    dockerContext: ./frontend
+    healthCheckPath: /properties

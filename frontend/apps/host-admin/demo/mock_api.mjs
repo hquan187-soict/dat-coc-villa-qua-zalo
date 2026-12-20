@@ -1,5 +1,5 @@
 // Mock of the Go API for the 8 admin screens: synthetic data, no real token, no real person.
-// Run: node scripts/dev/mock_api.mjs   (port MOCK_PORT, default 8181; loopback only)
+// Run: node frontend/apps/host-admin/demo/mock_api.mjs (MOCK_PORT defaults to 8181, loopback only)
 // Scenario switch: POST /__scenario/<full|empty|error>. /auth/session/refresh always answers, so
 // the admin signs itself in without a JWT.
 import http from "node:http";
@@ -151,7 +151,7 @@ http.createServer(async (req, res) => {
     if (/^PUT \/api\/properties\/\d+\/pricing$/.test(key)) { const b = await readJson(req); return send(res, 200, { ...b, updatedAt: new Date().toISOString() }); }
     return send(res, 404, { error: "not_found" });
   } catch (e) {
-    console.error("mock error:", e instanceof Error ? e.message : e);
+    console.error("mock error:", e instanceof Error ? e.name : "unknown");
     return send(res, 500, { error: "mock_failure" });
   }
 }).listen(PORT, "127.0.0.1", () => console.log(`mock api on ${PORT}`));

@@ -34,6 +34,7 @@ const button = (page, name) => page.getByRole("button", { name });
 const openCheckin = async (page) => {
   await button(page, "Check-in").first().click();
   await page.getByLabel("Số CCCD (12 số)").fill("001099012345");
+  await page.getByText("Báo cáo lưu trú — 4 mục tuỳ chọn").click();
   await page.getByLabel("Ngày sinh").fill("01011999");
 };
 

@@ -26,9 +26,9 @@ fi
 
 stop_port "$ADMIN_PORT"
 stop_port "$MOCK_PORT"
-(MOCK_PORT="$MOCK_PORT" nohup node "$HERE/mock_api.mjs" > "$LOG/mock_api.log" 2>&1 &)
-
 cd "$REPO/frontend/apps/host-admin"
+(MOCK_PORT="$MOCK_PORT" nohup node demo/mock_api.mjs > "$LOG/mock_api.log" 2>&1 &)
+
 API_ORIGIN="http://127.0.0.1:$MOCK_PORT" pnpm exec next build > "$LOG/next_build.log" 2>&1 || {
   echo "next build failed, see $LOG/next_build.log"
   exit 1

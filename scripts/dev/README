@@ -5,7 +5,8 @@ Không file nào ở đây đọc .env. Khoá ký dev token được lấy từ 
 và không bao giờ in ra.
 
 KHÔNG CẦN DOCKER (API giả, dữ liệu tổng hợp)
-  mock_api.mjs            API giả cho 8 màn admin; kịch bản full / empty / error.
+  frontend/apps/host-admin/demo/mock_api.mjs
+                          API giả cho 8 màn admin; kịch bản full / empty / error.
   mock_admin_serve.sh     Build admin trỏ vào API giả, mở ở :3100. Thêm "stop" để tắt.
   admin_states.mjs        Chụp mọi màn admin và trạng thái mở (form, menu, rỗng, lỗi);
                           báo trang tràn ngang và lỗi JS.
