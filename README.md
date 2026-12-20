@@ -1,6 +1,6 @@
-# VillaSync và TrustStay
+# Đặt cọc villa qua Zalo
 
-VillaSync là đồ án cá nhân mình làm khi học CNTT. Chủ nhà (Host) dùng VillaSync để quản lý cộng tác viên (CTV) bán phòng qua Zalo Mini App, còn khách có thể mở TrustStay để kiểm tra tài khoản nhận cọc trước khi chuyển tiền.
+Đây là đồ án cá nhân mình làm khi học CNTT. Chủ nhà (Host) dùng VillaSync để quản lý cộng tác viên (CTV) bán phòng qua Zalo Mini App, còn khách có thể mở TrustStay để kiểm tra tài khoản nhận cọc trước khi chuyển tiền.
 
 Khi thấy các CTV bán phòng villa qua Zalo, mình để ý khâu đặt cọc hay xảy ra nhầm lẫn. Có khách chuyển nhầm tài khoản, có người lại bị lừa chuyển cọc cho người giả danh chủ nhà. Từ đó mình muốn thử làm một hệ thống đặt phòng thật để học cách xử lý thanh toán, phân quyền và bảo vệ dữ liệu nhạy cảm của khách.
 
